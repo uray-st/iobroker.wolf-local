@@ -7,7 +7,7 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 
 ## Voraussetzungen
 
-- Eine laufende ioBroker-Installation mit Node.js 20 oder neuer.
+- Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
 - Ein für den Zugriff autorisiertes PKCS#12-Clientzertifikat und der
   unabhängig bestätigte SHA-256-Fingerabdruck des ISM7i-Serverzertifikats.

@@ -25,9 +25,9 @@ test('review refuses incomplete and altered scan; writes separate mapping withou
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('discovery only accepts explicit RFC1918 /24, no wider or public network',async()=>{
- assert.equal(targets('192.168.1.0/24').length,254);
- for(const invalid of ['8.8.8.0/24','192.168.1.0/22','192.168.300.0/24','172.32.0.0/24','192.168.1.1/24'])assert.throws(()=>targets(invalid));
+ assert.equal(targets('10.23.42.0/24').length,254);
+ for(const invalid of ['8.8.8.0/24','10.23.42.0/22','192.168.300.0/24','172.32.0.0/24','10.23.42.1/24'])assert.throws(()=>targets(invalid));
  let active=0,peak=0,calls=0;
- const found=await scan('192.168.1.0/24',async ip=>{calls++;active++;peak=Math.max(peak,active);await Promise.resolve();active--;return ip.endsWith('.103')||ip.endsWith('.100');});
- assert.equal(calls,254);assert.ok(peak<=4);assert.deepEqual(found,['192.168.1.100','192.168.1.103']);
+ const found=await scan('10.23.42.0/24',async ip=>{calls++;active++;peak=Math.max(peak,active);await Promise.resolve();active--;return ip.endsWith('.103')||ip.endsWith('.100');});
+ assert.equal(calls,254);assert.ok(peak<=4);assert.deepEqual(found,['10.23.42.100','10.23.42.103']);
 });

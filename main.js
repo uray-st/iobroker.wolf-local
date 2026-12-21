@@ -64,6 +64,22 @@ class WolfLocal extends utils.Adapter {
     });
   }
   async info(id,value){if(!this.stopping)await this.setStateAsync('info.'+id,value,true);}
+  safeError(error) {
+    let message = String(error?.message ?? error);
+    const hosts = new Set([this.config.host, error?.address]);
+    for (const host of hosts) {
+      if (typeof host !== 'string' || !host.trim()) continue;
+      const name = host.trim().replace(/^\[|\]$/g, '');
+      const escaped = name.replace(/[.*+?^\$\{\}()|[\]\\]/g, '\\$&');
+      // Node may format IPv6 with brackets or report a resolved IP separately.
+      const endpoint = new RegExp(
+        '(?<![\\w.-])(?:\\[' + escaped + '\\]|' + escaped + ')(?::\\d+)?(?![\\w.-])',
+        'gi'
+      );
+      message = message.replace(endpoint, '[ISM7i]');
+    }
+    return message;
+  }
   async ready(){
     try{
       await this.info('connection',false);
@@ -133,7 +149,7 @@ class WolfLocal extends utils.Adapter {
       if(this.config.priorityEnabled===true&&this.scanEnabled)this.log.info('Prioritätsmodus pausiert solange Zusatzparameterprüfung aktiv ist');
       await this.refreshFreshness();this.scheduleFreshness();
       if(!this.stopping)await this.cycle();
-    }catch(e){this.log.error(`Konfiguration/Start fehlgeschlagen: ${e.message}`);}
+    }catch(e){this.log.error(`Konfiguration/Start fehlgeschlagen: ${this.safeError(e)}`);}
   }
   schedule(ms,idle=false){if(!this.stopping)this.timer=setTimeout(()=>idle?this.idle():this.cycle(),ms);}
   async publish(values){
@@ -142,7 +158,7 @@ class WolfLocal extends utils.Adapter {
   scheduleFreshness(){
     if(this.stopping)return;
     this.freshnessTimer=setTimeout(async()=>{
-      try{await this.refreshFreshness();}catch(e){this.log.warn('Messwertalter: '+e.message);}
+      try{await this.refreshFreshness();}catch(e){this.log.warn('Messwertalter: '+this.safeError(e));}
       finally{this.scheduleFreshness();}
     },15000);
     this.freshnessTimer.unref?.();
@@ -175,7 +191,7 @@ class WolfLocal extends utils.Adapter {
           const count=this.pushCount,last=this.lastPushTime;
           await this.publish(values);await this.info('pushUpdates',count);await this.info('lastPush',last);
         }
-      }catch(e){this.log.warn('Push-State-Update: '+e.message);}
+      }catch(e){this.log.warn('Push-State-Update: '+this.safeError(e));}
     })().finally(()=>{
       this.pushFlush=null;
       if(this.pushQueue.size&&!this.stopping&&!this.pushTimer)this.pushTimer=setTimeout(()=>{this.pushTimer=null;this.flushPush();},100);
@@ -190,7 +206,7 @@ class WolfLocal extends utils.Adapter {
   async openClient(){
     this.attemptCount++;await this.info('connectionAttempts',this.attemptCount);
     await this.info('connectionStatus','connecting');await this.info('nextRetry',0);
-    this.log.info('Verbindungsversuch '+this.attemptCount+' zu '+this.config.host+':'+this.config.port);
+    this.log.info('Verbindungsversuch '+this.attemptCount+' zum ISM7i');
     const c=new Client(this.config,()=>{
       if(!this.stopping&&this.client===c){
         this.pushQueue.clear();
@@ -220,8 +236,8 @@ class WolfLocal extends utils.Adapter {
       if(!enriched.length&&this.scanEnabled)this.discoveryAttempted=false;
       this.log.info(`Geräteerkennung: ${enriched.length} Busgeräte`);
     }catch(e){
-      await this.info('discoveryStatus','fallback: '+e.message);
-      this.log.warn('Geräteerkennung nicht verfügbar; bisheriges Mapping bleibt erhalten: '+e.message);
+      await this.info('discoveryStatus','fallback: '+this.safeError(e));
+      this.log.warn('Geräteerkennung nicht verfügbar; bisheriges Mapping bleibt erhalten: '+this.safeError(e));
       if(this.scanEnabled)this.discoveryAttempted=false;
       if(this.client.closed||this.client.socket?.destroyed)throw e;
     }
@@ -240,7 +256,7 @@ class WolfLocal extends utils.Adapter {
         const catalog=JSON.parse(fs.readFileSync(this.config.catalogPath||dir+'/catalog.json','utf8'));
         this.scan=new Scan(catalog,this.detectedDevices,this.points,dir+'/scan-progress.json',dir+'/mapping-proposed.json',this.config.mappingPath||dir+'/mapping.json');
         this.scan.save();await this.scanStats();
-      }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+e.message);this.log.warn('Parameterprüfung: '+e.message);return;}
+      }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+this.safeError(e));this.log.warn('Parameterprüfung: '+this.safeError(e));return;}
     }
     const batch=this.scan.next(5);
     if(!batch){await this.info('scanStatus',this.scan.stats().inconclusive?'complete: review proposal; inconclusive remain':'complete: review proposal');return;}
@@ -250,9 +266,9 @@ class WolfLocal extends utils.Adapter {
       // One small read-only bundle per cycle, after the previously configured points.
       result=await this.client.poll([batch],async()=>{});
     }catch(e){
-      try{this.scan.record(batch,null);await this.scanStats();}catch(saveError){this.scanPaused=true;this.log.warn('Scan-Zwischenstand: '+saveError.message);}
+      try{this.scan.record(batch,null);await this.scanStats();}catch(saveError){this.scanPaused=true;this.log.warn('Scan-Zwischenstand: '+this.safeError(saveError));}
       await this.info('scanStatus','waiting: reconnect');
-      this.log.warn('Zusatzparameterprüfung unterbrochen; Fortsetzung nach erfolgreichem Pull: '+e.message);
+      this.log.warn('Zusatzparameterprüfung unterbrochen; Fortsetzung nach erfolgreichem Pull: '+this.safeError(e));
       throw e;
     }
     try{
@@ -260,7 +276,7 @@ class WolfLocal extends utils.Adapter {
       const s=this.scan.stats();
       await this.info('scanStatus',s.remaining?'running':s.inconclusive?'complete: review proposal; inconclusive remain':'complete: review proposal');
       this.log.info('Parameterscan: '+s.checked+'/'+s.total+' geprüft, '+s.found+' lesbar, '+s.remaining+' noch zu prüfen');
-    }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+e.message);this.log.warn('Scan-Zwischenstand: '+e.message);}
+    }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+this.safeError(e));this.log.warn('Scan-Zwischenstand: '+this.safeError(e));}
   }
   async markPushFallback(reason){
     if(this.pushBaseDisabled||this.pushDisabled)return;
@@ -286,7 +302,7 @@ class WolfLocal extends utils.Adapter {
       await this.info('pushBundles',count);await this.info('pushActive',true);await this.info('pushStatus','subscribed');
       this.log.info(`Push: ${count} Bündel abonniert; Pull-Kontrollabfrage bleibt aktiv`);
     }catch(e){
-      await this.markPushFallback(e.message);
+      await this.markPushFallback(this.safeError(e));
       // Close even if subscription rejection did not close the socket: discard partial subscriptions.
       await this.resetConnection();throw e;
     }
@@ -316,19 +332,19 @@ class WolfLocal extends utils.Adapter {
   }
   async failure(e){
     if(this.client?.subscriptions.size&&!this.pushDisabled){
-      await this.markPushFallback(e.message).catch(()=>{});
+      await this.markPushFallback(this.safeError(e)).catch(()=>{});
     }
     if(this.stopping)return;
     if(this.wasHealthy){this.wasHealthy=false;this.disconnectCount++;await this.info('disconnects',this.disconnectCount);await this.info('lastDisconnect',Date.now());}
     await this.resetConnection().catch(()=>{});
     if(this.stopping)return;
     this.failCount++;await this.info('consecutiveFailures',this.failCount);
-    await this.info('lastError',e.message).catch(()=>{});
+    await this.info('lastError',this.safeError(e)).catch(()=>{});
     await this.refreshFreshness().catch(()=>{});
-    if(e.permanent){await this.info('connectionStatus','blocked');await this.info('nextRetry',0);this.log.error(e.message);return;}
+    if(e.permanent){await this.info('connectionStatus','blocked');await this.info('nextRetry',0);this.log.error(this.safeError(e));return;}
     const delay=Math.min(this.retryMax,Math.max(/pending/.test(e.message)?60000:0,this.retryInitial*[1,2,3,6,12,30][Math.min(5,this.failCount-1)]));
     await this.info('connectionStatus','retry_wait');await this.info('nextRetry',Date.now()+delay);
-    this.log.warn(e.message+'; nächster Verbindungsversuch in '+delay/1000+' s');
+    this.log.warn(this.safeError(e)+'; nächster Verbindungsversuch in '+delay/1000+' s');
     this.schedule(delay);
   }
   async priorityCycle(){
