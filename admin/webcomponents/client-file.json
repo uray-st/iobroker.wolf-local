@@ -1,0 +1,12 @@
+{
+  "manifestVersion": 1,
+  "tag": "wolf-local-client-file",
+  "name": {
+    "de": "Clientzertifikat",
+    "en": "Client certificate"
+  },
+  "module": "client-file.js",
+  "editsValue": true,
+  "size": { "width": 400, "height": 110 },
+  "settings": { "type": "panel", "items": {} }
+}

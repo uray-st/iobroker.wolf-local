@@ -2,6 +2,7 @@
 const fs=require('node:fs');
 const utils=require('@iobroker/adapter-core');
 const Client=require('./lib/client');
+const {serverFingerprint,observeServer}=require('./lib/certificates');
 const protocol=require('./lib/protocol');
 const M=require('./lib/mapping');
 const {Scan}=require('./lib/scan');
@@ -57,13 +58,75 @@ class WolfLocal extends utils.Adapter {
   constructor(options={}){
     super({...options,name:'wolf-local'});
     this.on('ready',()=>this.ready());
+    this.on('message', message => {
+      if (message?.command === 'readFingerprint') return this.readFingerprint(message);
+      this.reportConnectionTest(message);
+    });
     this.on('unload',cb=>{
       this.stopping=true;clearTimeout(this.timer);clearTimeout(this.pushTimer);clearTimeout(this.freshnessTimer);
       this.pushQueue?.clear();this.client?.close();
+      this.certificateProbe?.abort();
       Promise.allSettled([this.setStateAsync('info.connection',false,true),this.setStateAsync('info.pushActive',false,true)]).finally(cb);
     });
   }
   async info(id,value){if(!this.stopping)await this.setStateAsync('info.'+id,value,true);}
+  async readFingerprint(message) {
+    if (!message.callback || typeof message.from !== 'string' || this.stopping) return;
+    const reply = response => this.sendTo(message.from, message.command, response, message.callback);
+    if (!this.waitingForPin || this.config.fingerprint || this.client) {
+      return reply({error: 'Die Abfrage ist nur bei leerem, gespeichertem Fingerabdruck möglich.'});
+    }
+    if (this.certificateProbe) return reply({error: 'Die Abfrage läuft bereits.'});
+    this.certificateProbe = new AbortController();
+    try {
+      // Only the saved instance configuration can select an address or client identity.
+      const {fingerprint} = await observeServer(this.config, this.certificateProbe.signal);
+      if (this.stopping) return;
+      const display = fingerprint.match(/../g).join(':');
+      reply({
+        native: {fingerprint: display},
+        result: 'ISM7i-Fingerabdruck ermittelt. Vor dem Speichern mit einer vertrauenswürdigen Angabe abgleichen.\n' + display
+      });
+    } catch (error) {
+      if (!this.stopping) reply({error: this.safeError(error)});
+    } finally {
+      this.certificateProbe = null;
+    }
+  }
+  reportConnectionTest(message) {
+    if(message?.command!=='testConnection'||typeof message.from!=='string'||!message.callback)return;
+    if (this.waitingForPin) {
+      return this.sendTo(message.from, message.command, {
+        error: 'Zuerst den Server-Fingerabdruck abrufen, prüfen und speichern.'
+      }, message.callback);
+    }
+    const client=this.client;
+    const active=client&&!client.closed&&!client.socket?.destroyed&&!this.stopping;
+    const failure=active?null:this.connectionTestFailure;
+    const evidence=active?client:failure;
+    const error=this.startupError||failure?.error||(client&&!active?'Verbindung geschlossen':'');
+    const lines=[
+      'TLS: '+(evidence?.tlsVerified?'Serverzertifikat bestätigt':active?'Verbindungsaufbau läuft':failure?'Verbindung nicht bestätigt':'noch nicht geprüft'),
+      'ISM7-Anmeldung: '+((active?client.sid:failure?.loginOk)?'erfolgreich':evidence?.tlsVerified?(active?'ausstehend':'nicht bestätigt'):'noch nicht geprüft')
+    ];
+    const discovery=this.discoveryTest;
+    lines.push('Geräteerkennung: '+(
+      this.config.discoverDevices===false?'deaktiviert':
+      discovery?.failed?'letzter Versuch fehlgeschlagen (siehe info.discoveryStatus)':
+      discovery?`${discovery.count} beim letzten Versuch erkannt`:'noch ausstehend'
+    ));
+    const sample=active&&client.readSample;
+    if(sample){
+      const age=Math.max(0,Math.floor((Date.now()-sample.at)/1000));
+      const value=typeof sample.value==='number'?sample.value.toLocaleString('de-DE',{maximumFractionDigits:8}):sample.value;
+      const unit=this.stateUnits.get(sample.id);
+      lines.push(`Testlesung: ${sample.id} = ${value}${unit?' '+unit:''} (vor ${age} s)`);
+    }else{
+      lines.push('Testlesung: '+(this.inventoryOnly?'keine Parameterzuordnung geladen':active&&client.sid?'bisher kein gültiger Lesewert':'keine aktive Lesesitzung'));
+    }
+    if(error)lines.push('Fehler: '+error);
+    this.sendTo(message.from,message.command,{[error?'error':'result']:lines.join('\n')},message.callback);
+  }
   safeError(error) {
     let message = String(error?.message ?? error);
     const hosts = new Set([this.config.host, error?.address]);
@@ -83,6 +146,11 @@ class WolfLocal extends utils.Adapter {
   async ready(){
     try{
       await this.info('connection',false);
+      if (!this.config.fingerprint) {
+        this.waitingForPin = true;
+        this.log.info('Ersteinrichtung im Admin unter Verbindung abschließen. Server-Fingerabdruck fehlt.');
+        return;
+      }
       if(this.config.useMapping===false){
         this.points=M.validate(protocol.points(this.config.points).map(p=>({...p,kind:'number',telegrams:[p.number]})));
       }else{
@@ -97,7 +165,7 @@ class WolfLocal extends utils.Adapter {
       }
       if(!this.config.password)throw Error('ISM7-Passwort fehlt');
       if(!this.config.host||!Number.isInteger(this.config.port)||this.config.port<1||this.config.port>65535)throw Error('Ungültige Verbindungseinstellungen');
-      if(typeof this.config.fingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(this.config.fingerprint.replace(/:/g,'')))throw Error('Bestätigter SHA-256 Server-Fingerabdruck fehlt');
+      serverFingerprint(this.config.fingerprint);
       this.interval=Math.min(300,Math.max(30,Number(this.config.interval)||60))*1000;
       this.retryInitial=Math.min(120,Math.max(10,Number(this.config.reconnectInitial)||10))*1000;
       this.retryMax=Math.max(this.retryInitial,Math.min(900,Math.max(60,Number(this.config.reconnectMax)||300))*1000);
@@ -119,6 +187,7 @@ class WolfLocal extends utils.Adapter {
       this.pushQueue=new Map();this.pushCount=0;this.lastPushTime=0;
       this.batches=M.makeBatches(this.points);
       const channels=new Set();const defs=this.points.flatMap(M.stateDefs);const stateIds=new Set();
+      this.stateUnits=new Map(defs.filter(d=>d.unit).map(d=>[d.id,d.unit]));
       for(const d of defs){if(stateIds.has(d.id))throw Error(`Doppelte State-ID: ${d.id}`);stateIds.add(d.id);}
       for(const d of defs){
         const parts=d.id.split('.');
@@ -149,11 +218,22 @@ class WolfLocal extends utils.Adapter {
       if(this.config.priorityEnabled===true&&this.scanEnabled)this.log.info('Prioritätsmodus pausiert solange Zusatzparameterprüfung aktiv ist');
       await this.refreshFreshness();this.scheduleFreshness();
       if(!this.stopping)await this.cycle();
-    }catch(e){this.log.error(`Konfiguration/Start fehlgeschlagen: ${this.safeError(e)}`);}
+    }catch(e){
+      this.startupError=this.safeError(e);
+      this.log.error(`Konfiguration/Start fehlgeschlagen: ${this.startupError}`);
+    }
   }
   schedule(ms,idle=false){if(!this.stopping)this.timer=setTimeout(()=>idle?this.idle():this.cycle(),ms);}
   async publish(values){
     for(const [id,v] of values){if(this.stopping)return;if(v!==undefined&&v!==null){await this.setStateAsync(id,v,true);this.freshness?.received(id);}}
+  }
+  async publishRead(values){
+    const client=this.client;
+    await this.publish(values);
+    if(this.stopping||!client||client!==this.client||client.closed)return;
+    const sample=values.find(([,value])=>Number.isFinite(value))||
+      values.find(([,value])=>typeof value==='string'&&value.trim());
+    if(sample)client.readSample={id:sample[0],value:sample[1],at:Date.now()};
   }
   scheduleFreshness(){
     if(this.stopping)return;
@@ -233,9 +313,11 @@ class WolfLocal extends utils.Adapter {
       // the proven mapping or remove states automatically.
       await this.info('devices',JSON.stringify(enriched));await this.info('deviceCount',enriched.length);
       await this.info('discoveryStatus',enriched.length?'ok':'empty');
+      this.discoveryTest={count:enriched.length};
       if(!enriched.length&&this.scanEnabled)this.discoveryAttempted=false;
       this.log.info(`Geräteerkennung: ${enriched.length} Busgeräte`);
     }catch(e){
+      this.discoveryTest={failed:true};
       await this.info('discoveryStatus','fallback: '+this.safeError(e));
       this.log.warn('Geräteerkennung nicht verfügbar; bisheriges Mapping bleibt erhalten: '+this.safeError(e));
       if(this.scanEnabled)this.discoveryAttempted=false;
@@ -303,8 +385,8 @@ class WolfLocal extends utils.Adapter {
       this.log.info(`Push: ${count} Bündel abonniert; Pull-Kontrollabfrage bleibt aktiv`);
     }catch(e){
       await this.markPushFallback(this.safeError(e));
-      // Close even if subscription rejection did not close the socket: discard partial subscriptions.
-      await this.resetConnection();throw e;
+      // The cycle's failure handler closes the socket and discards partial subscriptions.
+      throw e;
     }
   }
   async idle(){
@@ -331,6 +413,11 @@ class WolfLocal extends utils.Adapter {
     await this.info('connectionStatus','connected');await this.info('connection',true);await this.info('lastError','');
   }
   async failure(e){
+    this.connectionTestFailure={
+      tlsVerified:!!this.client?.tlsVerified,
+      loginOk:!!this.client?.sid,
+      error:this.safeError(e)
+    };
     if(this.client?.subscriptions.size&&!this.pushDisabled){
       await this.markPushFallback(this.safeError(e)).catch(()=>{});
     }
@@ -357,7 +444,7 @@ class WolfLocal extends utils.Adapter {
     await this.info('connectionStatus','polling');
     this.log.debug?.('Prioritätsbündel '+batch.bus+': '+batch.entries.length+' Telegramme, '+batch.points.length+' Parameter');
     const started=Date.now();let result;
-    try{result=await this.client.poll([batch],values=>this.publish(values));}
+    try{result=await this.client.poll([batch],values=>this.publishRead(values));}
     catch(e){this.priority.defer(batch);throw e;}
     if(this.stopping)return;
     const finished=Date.now();
@@ -401,7 +488,7 @@ class WolfLocal extends utils.Adapter {
       if(this.priorityEnabled){await this.priorityCycle();return;}
       const started=Date.now();
       await this.info('connectionStatus','polling');
-      const result=await this.client.poll(this.batches,values=>this.publish(values));
+      const result=await this.client.poll(this.batches,values=>this.publishRead(values));
       if(this.stopping)return;
       await this.info('validPoints',result.good);await this.info('unavailablePoints',result.bad);
       await this.info('unavailableList',JSON.stringify(result.badIds));

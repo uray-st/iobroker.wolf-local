@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Local-only certificate import and fingerprint inspection. No download or app login."""
 import argparse
+import base64
 import getpass
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -40,9 +42,9 @@ def openssl(args, password, data=None, option='-passin', extra_fds=()):
     finally:
         os.close(fd)
 
-def convert(source, old, new):
+def convert(source, old, new, payload=None):
     # Decrypted PEM exists only in process memory, never in a temporary plaintext file.
-    pem = openssl(['pkcs12','-legacy','-in',str(source),'-nodes'],old)
+    pem = openssl(['pkcs12','-legacy','-in',str(source),'-nodes'],old,payload)
     if pem.count(b'-----BEGIN PRIVATE KEY-----') + pem.count(b'-----BEGIN RSA PRIVATE KEY-----') != 1:
         raise ValueError('Genau ein privater Schlüssel erforderlich.')
     if b'-----BEGIN CERTIFICATE-----' not in pem:
@@ -90,8 +92,22 @@ def main():
     imp.add_argument('source',type=Path);imp.add_argument('destination',type=Path)
     pr=sub.add_parser('probe',help='TLS-Verbindung ohne ISM7i-Anmeldung prüfen')
     pr.add_argument('host');pr.add_argument('pfx',type=Path);pr.add_argument('--port',type=int,default=9092)
+    sub.add_parser('prepare', help='Interner Adapteraufruf über anonyme Pipes')
     a=parser.parse_args()
-    if a.command=='import':
+    if a.command=='prepare':
+        limit = 6 * 1024 * 1024
+        data = sys.stdin.buffer.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError('PKCS#12-Eingabe zu groß.')
+        packet = json.loads(data)
+        if not isinstance(packet, dict) or not all(isinstance(packet.get(key), str) for key in
+                                                   ('pfx', 'originalPassword', 'temporaryPassword')):
+            raise ValueError('Ungültige PKCS#12-Eingabe.')
+        payload = base64.b64decode(packet['pfx'], validate=True)
+        if not 0 < len(payload) <= 4 * 1024 * 1024 or len(packet['temporaryPassword']) < 12:
+            raise ValueError('Ungültige PKCS#12-Eingabe.')
+        sys.stdout.buffer.write(convert('/dev/stdin', packet['originalPassword'], packet['temporaryPassword'], payload))
+    elif a.command=='import':
         if not a.source.is_file() or a.source.stat().st_size>4*1024*1024:
             raise ValueError('Quellzertifikat fehlt oder ist zu groß.')
         if a.destination.exists() or a.destination.is_symlink():

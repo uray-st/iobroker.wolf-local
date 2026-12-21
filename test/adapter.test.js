@@ -7,7 +7,7 @@ const path=require('node:path');
 const EventEmitter=require('node:events');
 const M=require('../lib/mapping');
 const P=require('../lib/protocol');
-function setup({refusePush=false,failDiscovery=false,noMapping=false,overrides={}}={}){
+function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,overrides={}}={}){
   const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
   const clients=[];
@@ -16,10 +16,16 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,overrides={
     async setStateAsync(id,v){this.states.set(id,v);}
     async extendObjectAsync(id,obj){this.objects.set(id,obj);}
     async setObjectNotExistsAsync(id,obj){this.objects.set(id,obj);}
+    sendTo(from,command,response,callback){callback({from,command,response});}
   }
   class Client{
     constructor(c,onClose,onPush){this.onClose=onClose;this.onPush=onPush;this.subscriptions=new Map();this.closed=false;this.socket={};clients.push(this);}
-    async connect(){}
+    async connect(){
+      if(connectFailure==='tls')throw Error('connect ECONNREFUSED 192.0.2.10:9092');
+      this.tlsVerified=true;
+      if(connectFailure==='login')throw Error('ISM7-Anmeldung ausstehend (pending)');
+      this.sid='1';
+    }
     async ensureKeepAlive(){}
     async poll(batches,publish){this.polled=true;this.lastBatch=batches;
       const pts=batches.flatMap(b=>b.points);const goodIds=new Set(pts.filter(p=>p.id.endsWith('.power')).map(p=>p.id)),badIds=pts.filter(p=>!goodIds.has(p.id)).map(p=>p.id);
@@ -29,8 +35,9 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,overrides={
     close(){this.closed=true;this.subscriptions.clear();this.onClose();}
   }
   const module={exports:{}};
-  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/protocol':P,'./lib/mapping':M,'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,setTimeout,clearTimeout});
+  const certificates={...require('../lib/certificates'),observeServer};
+  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,AbortController,setTimeout,clearTimeout});
   const a=module.exports();a.scheduleFreshness=()=>{};a.schedule=(ms)=>{a.scheduled=ms;};return {a,clients};
 }
 test('adapter preserves mapping IDs; detects devices and subscribes only valid points',async()=>{
@@ -43,6 +50,119 @@ test('adapter preserves mapping IDs; detects devices and subscribes only valid p
   assert.equal(clients[0].subscribed.length,1);assert.equal(clients[0].subscribed[0].id,'CHA_0x8.power');
   clients[0].onPush([['CHA_0x8.power',3]]);await a.flushPush();
   assert.equal(a.states.get('CHA_0x8.power'),3);assert.equal(a.states.get('info.pushUpdates'),1);
+});
+
+function requestConnectionTest(adapter){
+  let answer;
+  const command=require('../admin/jsonConfig.json').items._connection.items._testConnection.command;
+  adapter.emit('message',{
+    command,from:'system.adapter.admin.0',message:{host:'ignored.invalid'},callback:reply=>{answer=reply;}
+  });
+  assert.equal(answer.command,command);
+  assert.equal(answer.from,'system.adapter.admin.0');
+  return answer.response;
+}
+
+test('Admin tabs expose every saved setting once and keep the connection check on the first tab',()=>{
+  const config=require('../admin/jsonConfig.json');
+  const {native}=require('../io-package.json');
+  assert.equal(config.type,'tabs');
+  assert.deepEqual(Object.keys(config.items),['_connection','_advanced']);
+  const tabs=Object.values(config.items);
+  assert.ok(tabs.every(tab=>tab.type==='panel'));
+  const fields=tabs.flatMap(tab=>Object.keys(tab.items));
+  assert.deepEqual(fields.filter(id=>!id.startsWith('_')).sort(),Object.keys(native).sort());
+  const fieldsOnFirstTab=tabs[0].items;
+  assert.deepEqual(Object.keys(fieldsOnFirstTab),['host','password','pfxData','pfxPassphrase','_firstConnection','_readFingerprint','fingerprint','_testConnection']);
+  assert.equal(fieldsOnFirstTab._readFingerprint.useNative,true);
+  assert.equal(require('../admin/'+fieldsOnFirstTab.pfxData.webComponent).editsValue,true);
+  for (const list of ['encryptedNative','protectedNative']) {
+    assert.ok(require('../io-package.json')[list].includes('pfxData'));
+  }
+});
+
+function requestPin(adapter) {
+  return new Promise(resolve => adapter.emit('message',{
+    command:'readFingerprint',from:'system.adapter.admin.0',message:{host:'ignored.invalid'},
+    callback:reply=>resolve(reply.response)
+  }));
+}
+
+test('first setup shows a proposed pin once, without starting an ISM7 login or modifying config',async()=>{
+  let finish;
+  const {a,clients}=setup({
+    overrides:{fingerprint:'',password:'',pfxData:'private-file'},
+    observeServer: config=>{
+      assert.equal(config.host,'192.0.2.10');
+      return new Promise(resolve=>{finish=resolve;});
+    }
+  });
+  await a.ready();
+  assert.match(requestConnectionTest(a).error,/Fingerabdruck/);
+  const pending=requestPin(a);
+  assert.match((await requestPin(a)).error,/bereits/);
+  finish({fingerprint:'1F'.repeat(32)});
+  const answer=await pending;
+  assert.equal(answer.native.fingerprint,Array(32).fill('1F').join(':'));
+  assert.deepEqual(Object.keys(answer.native),['fingerprint']);
+  assert.doesNotMatch(JSON.stringify(answer),/private-file/);
+  assert.equal(a.config.fingerprint,'');
+  assert.equal(clients.length,0);
+});
+
+test('Admin cannot replace an established pin or open a second connection',async()=>{
+  const {a,clients}=setup({observeServer:()=>assert.fail('duplicate connection')});
+  await a.ready();
+  assert.match((await requestPin(a)).error,/leerem/);
+  assert.equal(clients.length,1);
+});
+
+test('Admin connection check reports a healthy session without sending another request',async()=>{
+  assert.equal(require('../io-package.json').common.messagebox,true);
+  const {a,clients}=setup({overrides:{priorityEnabled:true}});
+  await a.ready();
+  a.client.poll=()=>assert.fail('Admin check started a new pull');
+  a.client.discover=()=>assert.fail('Admin check started a new discovery');
+  a.openClient=()=>assert.fail('Admin check started a new connection');
+  const statesBefore=[...a.states];
+  const {result}=requestConnectionTest(a);
+  assert.match(result,/TLS: Serverzertifikat bestätigt/);
+  assert.match(result,/ISM7-Anmeldung: erfolgreich/);
+  assert.match(result,/Geräteerkennung: 1 beim letzten Versuch erkannt/);
+  assert.match(result,/Testlesung: CHA_0x8\.power = 2 kW \(vor \d+ s\)/);
+  assert.doesNotMatch(result,/192\.0\.2\.10|ignored.invalid/);
+  assert.deepEqual([...a.states],statesBefore);
+  assert.equal(clients.length,1);
+});
+
+test('Admin connection check distinguishes TLS, login and disconnected reads',async()=>{
+  for(const [phase,expected] of [
+    ['tls',/TLS: Verbindung nicht bestätigt\nISM7-Anmeldung: noch nicht geprüft/],
+    ['login',/TLS: Serverzertifikat bestätigt\nISM7-Anmeldung: nicht bestätigt/]
+  ]){
+    const {a}=setup({connectFailure:phase});
+    await a.ready();
+    const {error}=requestConnectionTest(a);
+    assert.match(error,expected);
+    assert.match(error,/Testlesung: keine aktive Lesesitzung/);
+    assert.doesNotMatch(error,/192\.0\.2\.10|9092/);
+  }
+  const {a}=setup();
+  await a.ready();
+  await a.failure(Error('ISM7 Antwort-Timeout'));
+  const {error}=requestConnectionTest(a);
+  assert.match(error,/Testlesung: keine aktive Lesesitzung\nFehler: ISM7 Antwort-Timeout/);
+  await a.cycle();
+  assert.match(requestConnectionTest(a).result,/Testlesung: CHA_0x8\.power/);
+});
+
+test('Admin connection check explains inventory-only and disabled discovery',async()=>{
+  const inventory=setup({noMapping:true}).a;
+  await inventory.ready();
+  assert.match(requestConnectionTest(inventory).result,/Testlesung: keine Parameterzuordnung geladen/);
+  const disabled=setup({overrides:{discoverDevices:false}}).a;
+  await disabled.ready();
+  assert.match(requestConnectionTest(disabled).result,/Geräteerkennung: deaktiviert/);
 });
 test('failed subscription reconnects in pull-only mode without losing mapping',async()=>{
   const {a,clients}=setup({refusePush:true});await a.ready();

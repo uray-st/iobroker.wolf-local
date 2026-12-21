@@ -9,24 +9,67 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 
 - Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
-- Ein für den Zugriff autorisiertes PKCS#12-Clientzertifikat und der
-  unabhängig bestätigte SHA-256-Fingerabdruck des ISM7i-Serverzertifikats.
+- Für die Dateiauswahl eine Admin-Version mit Webkomponenten in JSON-Config
+  (ab `@iobroker/json-config` 10.1.14).
+- Ein autorisiertes PKCS#12-Clientzertifikat samt privatem Schlüssel.
+  Laut [ISM7-Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md)
+  erwartet das Modul ein von „LuCon Root CA (direct)“ signiertes Zertifikat.
+  Hinweise zur Herkunft und zum Auffinden der Clientdatei gibt es im
+  unabhängigen Projekt [ism7mqtt von zivillian](https://github.com/zivillian/ism7mqtt).
+  Der Adapter enthält keine Zugangsdaten.
 - Eine zur Anlage passende Parameterzuordnung für den Messwertbetrieb.
   Geräteerkennung ohne Zuordnung ist als Inventarmodus verfügbar.
 
 Die [ausführliche Anleitung](../README.md) beschreibt den lokalen
 Zertifikatsimport, die Parameterzuordnung und das unterstützte Scanprofil.
 
+## Clientzertifikat und Eigenverantwortung
+
+Das Projekt [ism7mqtt](https://github.com/zivillian/ism7mqtt) ist eine
+Anlaufstelle für das Auffinden des benötigten Clientzertifikats. Weitere
+Hintergründe stehen in dessen [Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md).
+
+Wolf ISM7i Local stellt weder Clientzertifikate noch private Schlüssel
+bereit und lädt diese auch nicht automatisch herunter. Die Verweise auf
+das externe Projekt dienen ausschließlich der Information. Jeder Anwender
+ist selbst dafür verantwortlich, ein autorisiertes Zertifikat aus einer
+vertrauenswürdigen Quelle zu beziehen und die Berechtigung zur Beschaffung,
+Verwendung und gegebenenfalls Weitergabe zu prüfen. Der Adapterentwickler
+übernimmt keine Verantwortung für Herkunft, Echtheit oder zulässige Nutzung
+von Zertifikaten aus Drittquellen. Die Softwarelizenz dieses Adapters
+beinhaltet keine Nutzungsrechte an fremden Zugangsdaten. Bei Unklarheiten
+über die Berechtigung bitte an den Hersteller wenden. Zertifikatsdateien
+und private Schlüssel niemals öffentlich teilen.
+
 ## Installation und erste Prüfung
 
-1. Im Quellordner `npm pack --ignore-scripts` ausführen.
-2. Das resultierende Paket auf dem ioBroker-Host mit
-   `iobroker url /absoluter/pfad/iobroker.wolf-local-0.0.8.tgz` installieren.
-3. In der Instanzkonfiguration die IP des eigenen ISM7i, Zertifikat,
-   bestätigten Fingerabdruck und Zugangsdaten eintragen.
-4. Eine passende Zuordnungsdatei auswählen und die Instanz starten.
-5. Unter `wolf-local.0.info` nach dem ersten vollständigen Durchlauf
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.0.12` ausführen
+   (alternativ im Quellordner `npm pack --ignore-scripts`).
+2. Das resultierende Paket mit
+   `iobroker url "$PWD/iobroker.wolf-local-0.0.12.tgz"` installieren.
+3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
+   über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
+   auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
+   Speichern und die Instanz starten.
+4. **Server-Fingerabdruck abrufen** anklicken. Die Instanz prüft Servernamen
+   und Laufzeit des Zertifikats an der gespeicherten privaten IPv4-Adresse.
+   Sie sendet dabei kein Modulpasswort. Den vorgeschlagenen Fingerabdruck
+   mit einer vertrauenswürdigen Angabe abgleichen, das Modulpasswort eintragen
+   und speichern. Wer einen bestätigten Fingerabdruck oder ein vertrauenswürdig
+   erhaltenes öffentliches Serverzertifikat (PEM) hat, kann es direkt eintragen.
+5. Unter **Verbindung** auf **Verbindung prüfen** klicken. Der Dialog
+   zeigt TLS, die ISM7-Anmeldung, die letzte Geräteerkennung und einen
+   Beispielwert aus der aktuellen Lesesitzung. Er verwendet die gespeicherten
+   Einstellungen der laufenden Instanz. Beim ersten Start kann der Lesewert
+   noch ausstehen.
+6. Unter `wolf-local.0.info` nach dem ersten vollständigen Durchlauf
    `connection`, `lastPoll`, `validPoints` und `lastError` prüfen.
+
+Die im Admin ausgewählte Datei hat Vorrang vor dem Pfad unter **Erweitert**.
+Mit **Entfernen** und anschließendem Speichern wird wieder die Datei am
+lokalen Pfad verwendet. Bestehende Installationen mit gespeicherter
+Zertifikatsdatei und bestätigtem Fingerabdruck können direkt weiterlaufen.
+Für ältere PKCS#12-Formate nutzt der Adapter auf Linux Python 3 und OpenSSL 3.
 
 Das Hauptgerät und die Teilnehmer am eBus antworten seriell. Im
 Prioritätsmodus sind die Intervalle Zielwerte. Die Bündelgrenze ist mit

@@ -1,6 +1,6 @@
 {
   "name": "iobroker.wolf-local",
-  "version": "0.0.8",
+  "version": "0.0.12",
   "description": "Wolf ISM7i Local – read-only native WOLF ISM7 adapter (experimental)",
   "main": "main.js",
   "license": "GPL-3.0-only",
@@ -31,5 +31,21 @@
     "tools/import-proposal.js",
     "tools/find-ism7.js",
     "docs/DE.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/uray-st/iobroker.wolf-local.git"
+  },
+  "homepage": "https://github.com/uray-st/iobroker.wolf-local#readme",
+  "bugs": {
+    "url": "https://github.com/uray-st/iobroker.wolf-local/issues"
+  },
+  "keywords": [
+    "iobroker",
+    "wolf",
+    "ism7",
+    "ism7i",
+    "heat-pump",
+    "local"
   ]
 }

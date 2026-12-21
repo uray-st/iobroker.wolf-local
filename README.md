@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.0.8 (Alpha)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.0.12 (Alpha)
 
 An experimental read-only ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -19,9 +19,18 @@ and depend on the response time of the installed devices.
 
 ## Installation and verification
 
+The published alpha can be installed from npm as follows (run on the ioBroker host):
+
+```bash
+npm pack iobroker.wolf-local@0.0.12
+iobroker url "$PWD/iobroker.wolf-local-0.0.12.tgz"
+```
+
+For installation from source:
+
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.0.8.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.0.12.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.
@@ -46,9 +55,17 @@ Inspect `info.scanStatus`, `scanMatched`, `scanRenamed`, `scanCandidates`, `scan
 
 ## Certificate setup (for new installations)
 
-The adapter package contains **no** client certificate, private key or user credentials. Obtain a legitimately authorized client PKCS#12 file independently (e.g. from the manufacturer). Redistribution rights and availability of manufacturer-approved client credentials remain unresolved; the tool never downloads one.
+The independent [ism7mqtt project by zivillian](https://github.com/zivillian/ism7mqtt) is a reference for locating the existing ISM7 client certificate. Its [protocol documentation](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md) explains the certificate requirement. An authorized PKCS#12 (.pfx or .p12) client file with its private key, signed by LuCon Root CA (direct), is required.
 
-On Linux with Python 3, OpenSSL 3 and Node.js 22.19+ in the 22.x series or Node.js 24.x:
+**Certificate sourcing and responsibility:** Wolf ISM7i Local neither provides nor downloads a client certificate or private key. The link to the external project is for information only. Users must obtain their own authorized certificate from a source they trust and check that they have the right to obtain, use and, where applicable, redistribute it. The adapter maintainer takes no responsibility for the sourcing, authenticity or permitted use of third-party certificates. No permission to use or redistribute credentials is implied by the link or by this project's software license. Public enrollment and redistribution rights remain unconfirmed. Please contact the manufacturer if you are unsure about authorization. Never share private keys or certificate files in support requests.
+
+1. Use Admin over HTTPS with JSON-Config web component support (`@iobroker/json-config` 10.1.14 or newer). Under **Verbindung**, enter your private IPv4 address and select the client file from your PC (PFX or P12, up to 128 KiB). Enter its password if needed. Save and start the instance. The file is marked as an encrypted and protected native setting.
+2. Select **Server-Fingerabdruck abrufen**. This checks the name and dates on the server certificate at the saved LAN endpoint, then proposes its fingerprint for review. The probe sends no ISM7 application password. Independently confirm the fingerprint before saving it with your ISM7 password. You can also enter a trusted PEM server certificate or confirmed SHA-256 fingerprint directly.
+3. Click **Verbindung prüfen** to check the running instance. If the certificate changes, verify the replacement independently before changing the pin.
+
+The selected file takes precedence over the path in **Erweitert**. Removing the selection restores the local file option, which defaults to `/opt/iobroker/iobroker-data/wolf-local/client.pfx`. Existing file-based installations can continue using their current settings. Legacy PKCS#12 input is converted in memory on Linux using Python 3 and OpenSSL 3.
+
+The following tools are optional for inspecting or manually converting certificates on Linux:
 
 ```bash
 umask 077
@@ -77,7 +94,7 @@ sudo test ! -e /opt/iobroker/iobroker-data/wolf-local/client.pfx && \
   /opt/iobroker/iobroker-data/wolf-local/client.pfx
 ```
 
-Enter the chosen PFX passphrase, confirmed server fingerprint, device IP and local ISM7 password in Admin. The helper is currently a terminal assistant, not a fully integrated graphical import. Existing installations must keep their working certificate and settings.
+If you use the optional manual conversion, enter the newly chosen PFX passphrase in Admin.
 
 ## Protocol provenance and security
 GPL-3.0-only implementation based on protocol and converter semantics of zivillian/ism7mqtt (https://github.com/zivillian/ism7mqtt), including its public ISM7/Protocol classes (InfoRead, SystemconfigReq, SystemconfigResp, LoginResp, PayloadType) and Ism7Client subscription logic. No upstream proprietary binaries, XML tables, credentials or certificate are packaged. Previous mapping generator is included unchanged. The system configuration parsing and push logic use bounded XML frames and match known message fields. TLS compatibility and manually pinned server certificate identity remain exactly as in 0.0.2; do not expose port 9092 to the internet.
@@ -182,5 +199,5 @@ node /opt/iobroker/node_modules/iobroker.wolf-local/tools/find-ism7.js "$ISM7_SU
 
 Confirm the device and certificate with the existing fingerprint tool before
 configuring a new IP. There is no graphical automatic discovery yet; wider
-networks are not scanned automatically. Public publishing remains pending
-permission/licensing review, especially local vendor templates and certificates.
+networks are not scanned automatically. Vendor templates and certificates must
+be obtained separately from authorized sources.

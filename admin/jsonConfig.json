@@ -1,164 +1,215 @@
 {
-  "type": "panel",
+  "type": "tabs",
   "items": {
-    "host": {
-      "type": "text",
-      "label": "ISM7 IP-Adresse",
-      "sm": 6
+    "_connection": {
+      "type": "panel",
+      "label": "Verbindung",
+      "items": {
+        "host": {
+          "type": "text",
+          "label": "ISM7 IP-Adresse",
+          "sm": 6
+        },
+        "password": {
+          "type": "password",
+          "label": "ISM7-Passwort",
+          "sm": 6
+        },
+        "pfxData": {
+          "type": "custom",
+          "webComponent": "webcomponents/client-file.json",
+          "label": "Clientzertifikat",
+          "height": 110,
+          "sm": 6,
+          "xs": 12
+        },
+        "pfxPassphrase": {
+          "type": "password",
+          "label": "Passwort der Clientdatei (falls gesetzt)",
+          "sm": 6
+        },
+        "_firstConnection": {
+          "type": "staticText",
+          "text": "Für die erste Abfrage IP und Clientdatei speichern und die Instanz starten. Den ermittelten Fingerabdruck vor dem Speichern prüfen.",
+          "hidden": "!!data.fingerprint",
+          "sm": 12
+        },
+        "_readFingerprint": {
+          "type": "sendTo",
+          "label": "Server-Fingerabdruck abrufen",
+          "command": "readFingerprint",
+          "data": {},
+          "useNative": true,
+          "showProcess": true,
+          "hidden": "!!data.fingerprint",
+          "variant": "outlined",
+          "sm": 12
+        },
+        "fingerprint": {
+          "type": "text",
+          "label": "Bestätigter SHA-256-Fingerabdruck oder ISM7i-Serverzertifikat (PEM)",
+          "tooltip": "Den Fingerabdruck oder das öffentliche Serverzertifikat aus einer vertrauenswürdigen Quelle verwenden.",
+          "minRows": 2,
+          "maxRows": 5,
+          "sm": 12
+        },
+        "_testConnection": {
+          "type": "sendTo",
+          "label": "Verbindung prüfen",
+          "tooltip": "Diagnose der laufenden Instanz mit den gespeicherten Einstellungen",
+          "command": "testConnection",
+          "data": {},
+          "variant": "outlined",
+          "icon": "search",
+          "sm": 12
+        }
+      }
     },
-    "port": {
-      "type": "number",
-      "label": "TCP-Port",
-      "min": 1,
-      "max": 65535,
-      "sm": 3
-    },
-    "password": {
-      "type": "password",
-      "label": "ISM7-Passwort",
-      "sm": 6
-    },
-    "fingerprint": {
-      "type": "text",
-      "label": "Bestätigter SHA-256 Server-Fingerabdruck",
-      "sm": 12
-    },
-    "pfxPath": {
-      "type": "text",
-      "label": "Pfad zur modernen PKCS#12-Datei",
-      "sm": 12
-    },
-    "pfxPassphrase": {
-      "type": "password",
-      "label": "Passwort der PKCS#12-Datei",
-      "sm": 6
-    },
-    "interval": {
-      "type": "number",
-      "label": "Vollständige Kontrollabfrage (Sekunden)",
-      "min": 30,
-      "max": 300,
-      "sm": 6
-    },
-    "points": {
-      "type": "text",
-      "label": "Manuelle Lesepunkte (nur ohne Parameterzuordnung)",
-      "sm": 12
-    },
-    "useMapping": {
-      "type": "checkbox",
-      "label": "Bestehende Parameterzuordnung verwenden",
-      "sm": 12
-    },
-    "mappingPath": {
-      "type": "text",
-      "label": "Pfad zur erzeugten Mapping-Datei",
-      "sm": 12
-    },
-    "enablePush": {
-      "type": "checkbox",
-      "label": "Push-Werte empfangen (experimentell)",
-      "sm": 6
-    },
-    "pushInterval": {
-      "type": "number",
-      "label": "Push-Intervall (Sekunden)",
-      "min": 10,
-      "max": 60,
-      "sm": 6
-    },
-    "discoverDevices": {
-      "type": "checkbox",
-      "label": "Busgeräte bei Start erkennen (experimentell)",
-      "sm": 12
-    },
-    "autoScan": {
-      "type": "checkbox",
-      "label": "Zusatzparameter prüfen (experimentell, Push pausiert; keine automatische Übernahme)",
-      "sm": 12
-    },
-    "catalogPath": {
-      "type": "text",
-      "label": "Lokaler Parameterkatalog für den Scan",
-      "sm": 12
-    },
-    "connectTimeout": {
-      "type": "number",
-      "label": "TLS-Verbindungs-Timeout (Sekunden)",
-      "min": 10,
-      "max": 120,
-      "sm": 6
-    },
-    "responseTimeout": {
-      "type": "number",
-      "label": "Antwort-Timeout (Sekunden)",
-      "min": 15,
-      "max": 120,
-      "sm": 6
-    },
-    "reconnectInitial": {
-      "type": "number",
-      "label": "Erste Wiederverbindungswartezeit (Sekunden)",
-      "min": 10,
-      "max": 120,
-      "sm": 6
-    },
-    "reconnectMax": {
-      "type": "number",
-      "label": "Maximale Wiederverbindungswartezeit (Sekunden)",
-      "min": 60,
-      "max": 900,
-      "sm": 6
-    },
-    "priorityEnabled": {
-      "type": "checkbox",
-      "label": "Priorisierte Leseabfragen (experimentell; kein Push/Scan gleichzeitig)",
-      "sm": 12
-    },
-    "fastInterval": {
-      "type": "number",
-      "label": "Schnelles Zielintervall (Sekunden)",
-      "min": 15,
-      "max": 3600,
-      "sm": 4
-    },
-    "normalInterval": {
-      "type": "number",
-      "label": "Normales Zielintervall (Sekunden)",
-      "min": 15,
-      "max": 3600,
-      "sm": 4
-    },
-    "slowInterval": {
-      "type": "number",
-      "label": "Langsames Zielintervall (Sekunden)",
-      "min": 15,
-      "max": 3600,
-      "sm": 4
-    },
-    "priorityOverrides": {
-      "type": "text",
-      "label": "Einzelne Zielintervalle als JSON (exakte Mapping-ID: Sekunden)",
-      "sm": 12
-    },
-    "batchPause": {
-      "type": "number",
-      "label": "Mindestpause zwischen priorisierten Bündeln (Sekunden)",
-      "min": 1,
-      "max": 10,
-      "sm": 6
-    },
-    "pushAutoRetry": {
-      "type": "checkbox",
-      "label": "Push nach Fehler erneut versuchen (experimentell, max. 3 Fehler seit Start)",
-      "sm": 12
-    },
-    "priorityBatchLimit": {
-      "type": "number",
-      "label": "Maximale Telegramme pro Prioritätsbündel",
-      "min": 3,
-      "max": 20,
-      "sm": 6
+    "_advanced": {
+      "type": "panel",
+      "label": "Erweitert",
+      "items": {
+        "port": {
+          "type": "number",
+          "label": "TCP-Port",
+          "min": 1,
+          "max": 65535,
+          "sm": 3
+        },
+        "pfxPath": {
+          "type": "text",
+          "label": "Lokaler PKCS#12-Pfad bei leerer Dateiauswahl",
+          "hidden": "!!data.pfxData",
+          "sm": 12
+        },
+        "mappingPath": {
+          "type": "text",
+          "label": "Pfad zur erzeugten Mapping-Datei",
+          "sm": 12
+        },
+        "useMapping": {
+          "type": "checkbox",
+          "label": "Bestehende Parameterzuordnung verwenden",
+          "sm": 12
+        },
+        "points": {
+          "type": "text",
+          "label": "Manuelle Lesepunkte (nur ohne Parameterzuordnung)",
+          "sm": 12
+        },
+        "discoverDevices": {
+          "type": "checkbox",
+          "label": "Busgeräte bei Start erkennen (experimentell)",
+          "sm": 12
+        },
+        "autoScan": {
+          "type": "checkbox",
+          "label": "Zusatzparameter prüfen (experimentell, Push pausiert; keine automatische Übernahme)",
+          "sm": 12
+        },
+        "catalogPath": {
+          "type": "text",
+          "label": "Lokaler Parameterkatalog für den Scan",
+          "sm": 12
+        },
+        "interval": {
+          "type": "number",
+          "label": "Vollständige Kontrollabfrage (Sekunden)",
+          "min": 30,
+          "max": 300,
+          "sm": 6
+        },
+        "priorityEnabled": {
+          "type": "checkbox",
+          "label": "Priorisierte Leseabfragen (experimentell; kein Push/Scan gleichzeitig)",
+          "sm": 12
+        },
+        "fastInterval": {
+          "type": "number",
+          "label": "Schnelles Zielintervall (Sekunden)",
+          "min": 15,
+          "max": 3600,
+          "sm": 4
+        },
+        "normalInterval": {
+          "type": "number",
+          "label": "Normales Zielintervall (Sekunden)",
+          "min": 15,
+          "max": 3600,
+          "sm": 4
+        },
+        "slowInterval": {
+          "type": "number",
+          "label": "Langsames Zielintervall (Sekunden)",
+          "min": 15,
+          "max": 3600,
+          "sm": 4
+        },
+        "priorityOverrides": {
+          "type": "text",
+          "label": "Einzelne Zielintervalle als JSON (exakte Mapping-ID: Sekunden)",
+          "sm": 12
+        },
+        "batchPause": {
+          "type": "number",
+          "label": "Mindestpause zwischen priorisierten Bündeln (Sekunden)",
+          "min": 1,
+          "max": 10,
+          "sm": 6
+        },
+        "priorityBatchLimit": {
+          "type": "number",
+          "label": "Maximale Telegramme pro Prioritätsbündel",
+          "min": 3,
+          "max": 20,
+          "sm": 6
+        },
+        "enablePush": {
+          "type": "checkbox",
+          "label": "Push-Werte empfangen (experimentell)",
+          "sm": 6
+        },
+        "pushInterval": {
+          "type": "number",
+          "label": "Push-Intervall (Sekunden)",
+          "min": 10,
+          "max": 60,
+          "sm": 6
+        },
+        "pushAutoRetry": {
+          "type": "checkbox",
+          "label": "Push nach Fehler erneut versuchen (experimentell, max. 3 Fehler seit Start)",
+          "sm": 12
+        },
+        "connectTimeout": {
+          "type": "number",
+          "label": "TLS-Verbindungs-Timeout (Sekunden)",
+          "min": 10,
+          "max": 120,
+          "sm": 6
+        },
+        "responseTimeout": {
+          "type": "number",
+          "label": "Antwort-Timeout (Sekunden)",
+          "min": 15,
+          "max": 120,
+          "sm": 6
+        },
+        "reconnectInitial": {
+          "type": "number",
+          "label": "Erste Wiederverbindungswartezeit (Sekunden)",
+          "min": 10,
+          "max": 120,
+          "sm": 6
+        },
+        "reconnectMax": {
+          "type": "number",
+          "label": "Maximale Wiederverbindungswartezeit (Sekunden)",
+          "min": 60,
+          "max": 900,
+          "sm": 6
+        }
+      }
     }
   },
   "i18n": false

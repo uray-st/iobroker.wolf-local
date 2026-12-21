@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.0.12 – Alpha
+- Document the external certificate reference and user responsibility for authorized sourcing in English and German.
+- Select a PKCS#12 client file in Admin and store it as a protected, encrypted instance setting.
+- Inspect the saved ISM7i LAN endpoint from Admin during initial setup and review the proposed SHA-256 fingerprint before saving.
+
+## 0.0.11 – Alpha
+- Load authorized legacy PKCS#12 client certificates in memory with Python 3 and OpenSSL 3.
+- Accept a trusted public PEM server certificate as an alternative to a confirmed SHA-256 fingerprint.
+
+## 0.0.10 – Alpha
+- Split Admin settings into Verbindung and Erweitert. Existing settings and defaults carry over.
+
+## 0.0.9 – Alpha
+- Add an Admin connection check that shows the running instance's TLS, login, inventory and a sample from the current polling session.
 - Require Node.js 22.19+ (22.x) or 24.x.
 - Remove configured endpoints from runtime messages and use synthetic examples.
 - Add an npm lockfile, dependency audits, Dependabot and secret scanning.

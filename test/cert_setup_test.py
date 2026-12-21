@@ -38,6 +38,33 @@ class CertTest(unittest.TestCase):
             def fingerprint(data):
                 return subprocess.run(['openssl','x509','-noout','-fingerprint','-sha256'],input=data,check=True,capture_output=True).stdout
             self.assertEqual(fingerprint(before),fingerprint(after))
+            subprocess.run(['node', '-e', '''
+                const assert = require('node:assert/strict');
+                const fs = require('node:fs');
+                const { X509Certificate } = require('node:crypto');
+                const { loadClientContext, serverFingerprint } = require('./lib/certificates');
+                const [legacy, modern, certFile] = process.argv.slice(1);
+                const password = fs.readFileSync(0, 'utf8');
+                const pem = fs.readFileSync(certFile, 'utf8');
+                const pin = new X509Certificate(pem).fingerprint256;
+                assert.equal(serverFingerprint(pem), serverFingerprint(pin.toLowerCase()));
+                assert.throws(() => serverFingerprint(pem + pem), /Serverzertifikat/);
+                assert.throws(() => serverFingerprint(''), /Fingerabdruck/);
+                (async () => {
+                    await loadClientContext({ pfxPath: modern, pfxPassphrase: password });
+                    await loadClientContext({ pfxPath: legacy });
+                    await loadClientContext({ pfxData: fs.readFileSync(legacy).toString('base64') });
+                    await loadClientContext({ pfxData: fs.readFileSync(modern).toString('base64'),
+                        pfxPassphrase: password, pfxPath: '/missing.pfx' });
+                    for (const pfxData of ['invalid','A'.repeat(180000),false]) {
+                        await assert.rejects(loadClientContext({ pfxData, pfxPath: modern,
+                            pfxPassphrase: password }), /Ungültige Clientdatei/);
+                    }
+                    await assert.rejects(loadClientContext({ pfxPath: legacy, pfxPassphrase: 'wrong' }), /Passwort/);
+                })().catch(error => { console.error(error); process.exitCode = 1; });
+            ''', str(pfx), str(target), str(cert)], input=new.encode(), cwd=ROOT, check=True)
+            self.assertEqual(pfx.read_bytes(),original)
+            self.assertEqual({p.name for p in root.iterdir()}, {'test.key','test.crt','test-old.pfx','test-new.pfx'})
     def test_no_overwrite_symlink(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);target=root/'link';original=root/'original';original.write_bytes(b'old')
