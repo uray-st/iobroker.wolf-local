@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const W=require('../lib/write-control');
 const P=require('../lib/protocol');
 const point={id:W.READ_ID,parameterId:340028,bus:'0x35',kind:'number',telegrams:[10165],signed:true,scale:0.1,offset:0};
-const cfg={enableWrite:true,directHeatingWriteAddress:'0x30'};
+const cfg={enableWriteAll:true};
 function mock({old=0,control=1,mode=9,actual=0.5,badRead=false,failWrite=false}={}){
   const c={writes:[],polls:0,async discover(){return [{bus:'0x35',deviceId:'0x20'}];},
     async poll(bs,cb){
@@ -16,12 +16,13 @@ function mock({old=0,control=1,mode=9,actual=0.5,badRead=false,failWrite=false}=
     async writeCorrection(v){this.writes.push(v);if(failWrite)throw Error('timeout');}};
   return c;
 }
-test('write profile is opt-in and refuses unrelated/altered mappings',()=>{
-  assert.equal(W.profile([point],{}),null);
-  assert.equal(W.profile([point],cfg),point);
-  assert.throws(()=>W.profile([point],{...cfg,directHeatingWriteAddress:'0x35'}));
-  assert.throws(()=>W.profile([point],{...cfg,autoScan:true}));
-  assert.throws(()=>W.profile([{...point,telegrams:[10100]}],cfg));
+test('central write profile is deliberate and refuses unrelated/altered mappings',()=>{
+  assert.equal(W.profiles([point],{}).active.size,0);
+  assert.equal(W.profiles([point],{enableWrite:true}).active.size,0);
+  assert.equal(W.profiles([point],cfg).active.get(W.COMMAND).point,point);
+  assert.equal(W.profiles([point],{...cfg,directHeatingWriteAddress:'0x35'}).active.size,0);
+  assert.equal(W.profiles([point],{...cfg,autoScan:true}).active.size,0);
+  assert.equal(W.profiles([{...point,telegrams:[10100]}],cfg).active.size,0);
 });
 test('integer encoding and XML for positive and negative half steps',()=>{
   assert.equal(W.encode(-0.5),65531);
@@ -65,8 +66,7 @@ const extraPoints=W.CATALOG.filter(d=>d.command!==W.COMMAND).map(d=>({
   kind:'number',telegrams:[d.number],signed:true,scale:0.1,offset:0
 }));
 const allPoints=[point,...extraPoints];
-const fullCfg={...cfg,enableMixerWrite:true,mixerHeatingWriteAddress:'0x80',
-  enableDirectCurve:true,directCurveMaxFlow:40,enableMixerCurve:true,mixerCurveMaxFlow:40};
+const fullCfg={...cfg,directCurveMaxFlow:40,mixerCurveMaxFlow:40};
 function curveClient({missing=false,oldFlow=35,fail=false,control=1}={}){
   const c={writes:[],polls:0,async discover(){return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}];},
     async poll(bs,cb){
@@ -80,11 +80,19 @@ function curveClient({missing=false,oldFlow=35,fail=false,control=1}={}){
     async writeParameter(...args){this.writes.push(args);if(fail)throw Error('timeout');}};
   return c;
 }
-test('only original command remains active with old config; new curves opt in individually',()=>{
-  let p=W.profiles(allPoints,cfg);assert.deepEqual([...p.active.keys()],[W.COMMAND]);
-  p=W.profiles(allPoints,fullCfg);assert.equal(p.active.size,10);
-  assert.equal(W.profiles(allPoints,{...fullCfg,directCurveMaxFlow:0}).active.has('control.directCurveFlow'),false);
-  assert.equal(W.profiles(allPoints.filter(p=>p.parameterId!==340012),fullCfg).active.has('control.directCurveFlow'),false);
+test('one switch enables all known profiles; no per-circuit opt-ins; mismatches block only their profile',()=>{
+  let p=W.profiles(allPoints,cfg);assert.equal(p.active.size,10);
+  assert.equal(p.active.get('control.directCurveFlow').cap,null);
+  assert.equal(W.profiles(allPoints,{...cfg,mixerHeatingWriteAddress:'0x81'}).active.size,5);
+  assert.equal(W.profiles(allPoints.filter(p=>p.parameterId!==340012),cfg).active.has('control.directCurveFlow'),false);
+  assert.equal(W.profiles(allPoints.filter(p=>p.bus==='0x85'),cfg).active.size,5);
+  assert.equal(W.profiles(allPoints.map(p=>p.parameterId===360050?{...p,writeBusAddress:'0x81'}:p),cfg).active.has('control.mixerHeatingCorrection'),false);
+});
+test('automatic flow ceiling is live existing curve, with no arbitrary raised limit',async()=>{
+  const def=W.profiles(allPoints,cfg).active.get('control.directCurveFlow');
+  const c=curveClient();await assert.rejects(W.executeProfile(c,def,36,()=>true,()=>{}));
+  assert.deepEqual(c.writes,[]);
+  const lower=curveClient();assert.equal((await W.executeProfile(lower,def,34,()=>true,()=>{})).actual,34);
 });
 test('new wire requests restrict addresses, telegram types and signed range',()=>{
   assert.match(P.parameterRequest(2,'0x80',10111,65416),/ba="0x80" in="10111" dl="0x88" dh="0xFF"/);
