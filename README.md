@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.4 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.5 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.4)
+## Experimental writable parameters (0.1.5)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -69,12 +69,14 @@ address blocks the affected profile; arbitrary addresses are not inferred.
 Device discovery, matching mapping, disabled scan and healthy authenticated
 session are required. Push is disabled while writing is enabled.
 For mixer 1 only, XML PTID 360050 accepts a null controller type. When this
-info number returns a uniquely matched TO response in two successful live
-read bundles, the adapter accepts the missing controller type for profiles
+info number returns a uniquely matched TO response or the empirically
+observed data-less ER for exactly bus 0x85 / info 5266, in two successful
+live read bundles, the adapter accepts the missing controller type for profiles
 without a concrete controller requirement. All target, mode and mandatory
-curve values must still be readable. Missing/mismatched responses, ER/BU,
-connection errors and day-temperature writes with null are rejected. The
-reference mixer exception is not yet verified by a real write.
+curve values must still be readable. Missing/mismatched responses, other
+ERs, BU, connection errors and day-temperature writes with null are rejected.
+The ER response was observed on the reference ISM7i; the resulting mixer
+write path has not yet been verified on hardware.
 
 Heating curves still require all four live readings and valid geometry.
 Each change is limited to 1 °C. With no previously confirmed limit, the
@@ -103,15 +105,15 @@ remain read-only pending separate verification.
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.4
-iobroker url "$PWD/iobroker.wolf-local-0.1.4.tgz"
+npm pack iobroker.wolf-local@0.1.5
+iobroker url "$PWD/iobroker.wolf-local-0.1.5.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.4.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.5.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.
