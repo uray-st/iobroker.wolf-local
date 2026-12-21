@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 – experimental alpha
+- One explicit central opt-in for all matching known write profiles, no separate circuit or curve permission.
+- Preserve read/write-address conflict checks. No automatic expansion of older write permissions on upgrade.
+- Without a confirmed optional flow limit, use the actual currently read curve flow as the curve ceiling; keep live reads, one-degree change limit and readback.
+
 ## 0.1.1 – experimental alpha
 - Add separate opt-in profiles for mixer circuit 1 setpoint correction and four heating curve parameters per circuit.
 - Curve writes require all four live readings, confirmed installation maximum, valid geometry, at most 1 °C change and complete readback.
