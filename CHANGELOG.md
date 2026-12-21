@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9 – experimental alpha
+- Add eight exact profiles for combined and cooling-only operating programs, cooling schedule selection and cooling room influence on the two known circuits. Require live effective circuit type 9024 before and after the write; reject heating-only/unknown or mismatched type. Simulation-tested only.
+- Add read-only XML write-candidate audit for the six reference templates; explicitly distinguish implemented profiles from blocked or unverified candidates. No arbitrary writes, new device types, installer settings, cooling curves or hot-water controls.
+
 ## 0.1.8 – experimental alpha
 - Record reference hardware results: 20/22 existing write profiles confirmed with restoration, both day-temperature profiles rejected by live checks.
 - Add heating schedule selectors (1–3) for direct and mixing circuit 1, PTIDs 340016/360016, telegram 10159 (unsigned integer). Exact enum mapping, central opt-in, live route, existing operating checks, one write and readback required. Automated tests only; hardware validation pending.
