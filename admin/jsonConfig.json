@@ -242,6 +242,17 @@
           "sm": 12
         }
       }
+    },
+    "_expert": {
+      "type": "panel",
+      "label": "Fachmann",
+      "items": {
+        "_expertNotice": {
+          "type": "staticText",
+          "text": "Zusätzliche Fachmann-Schreibparameter bleiben gesperrt. Eine separate lokale WOLF-Fachmann-Anmeldung ist noch nicht verifiziert. Das ISM7-Passwort und die zentrale Schreibfreigabe ersetzen diese Anmeldung nicht. Bereits unterstützte Schreibprofile und Leseobjekte bleiben unverändert.",
+          "sm": 12
+        }
+      }
     }
   },
   "i18n": false

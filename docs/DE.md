@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.10` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.11` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.10.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.11.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,7 +91,7 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.10
+## Experimentelle Steuerung in 0.1.11
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
@@ -190,6 +190,18 @@ Die zentralen Schreibfreigaben gelten weiterhin; Hersteller-Entfernungsbedingung
 sind nicht vollständig ausgewertet. Nur am BM-2 tatsächlich verfügbare
 Bedienfunktionen verwenden. Keine Umschaltung der konfigurierten Kreisart.
 
+### Fachmann-Anmeldung
+
+Weitere Fachmann-Schreibparameter bleiben gesperrt. Das bekannte lokale
+ISM7-Protokoll bestätigt nur das Gerätepasswort, keine separate WOLF-Fachmann-
+Anmeldung. Der neue Tab „Fachmann“ sowie `info.expertAccess=false` und
+`info.expertAccessStatus` zeigen dies an. Ein Passwort wird erst erfasst,
+wenn eine echte Prüfung durch die Anlage implementiert ist. Die bisherigen
+34 expliziten Schreibprofile bleiben unverändert, auch wenn manche im
+Hersteller-XML als Fachmann markiert sind. Für zukünftige zusätzliche
+Profile ist eine bestätigte Fachmann-Sitzung erforderlich; Schutzparameter
+werden dadurch nicht pauschal freigegeben.
+
 ### Schreibkatalog auswerten (nur lesend)
 
 Mit lokal vorhandenen XML-Templates können alle Referenzen der sechs
@@ -201,6 +213,11 @@ python3 tools/audit-write-catalog.py /pfad/zu/xml-templates > write-catalog.json
 ```
 
 Die Auswertung sendet keine Telegramme und aktiviert keine Datenpunkte.
+Fehlende ExpertOnly-Attribute bedeuten laut ursprünglicher C#-Definition
+Fachmann. Der Bericht kennzeichnet nun diese Vorgabe, mögliche Telegramm-
+Kollisionen über Gerätegruppen hinweg und offene Herstellerbedingungen.
+Mit `--summary` werden die Gesamtzahlen und ausgewählte Komfortparameter
+für die weitere manuelle Prüfung angezeigt.
 Kandidaten mit nicht eindeutig prüfbaren Bedingungen, Schaltzeiten,
 unbekannten Varianten, Schutz-/Fachhandwerkerfunktionen oder weiteren
 Geräten bleiben bis zur gesonderten Prüfung ohne Schreibprofil.

@@ -57,6 +57,8 @@ const diagnostics=[
   ['pushRetryAt','number','Frühester neuer Push-Versuch','value.time',0],
   ['pushFailures','number','Push-Fehler seit Start','value',0],
   ['writeStatus','string','Status Schreibfunktion','text','disabled'],
+  ['expertAccess','boolean','WOLF-Fachmannzugriff durch Anlage bestätigt','indicator',false],
+  ['expertAccessStatus','string','Status der separaten Fachmann-Anmeldung','text','unsupported: no verified device authentication'],
   ['writeProfiles','string','Freigabe je Schreibparameter (JSON)','json','[]'],
   ['lastWriteCommand','string','Letzter Schreibauftrag','text',''],
   ['lastWrite','number','Letzter bestätigter Schreibvorgang','value.time',0],
@@ -119,6 +121,7 @@ class WolfLocal extends utils.Adapter {
       'TLS: '+(evidence?.tlsVerified?'Serverzertifikat bestätigt':active?'Verbindungsaufbau läuft':failure?'Verbindung nicht bestätigt':'noch nicht geprüft'),
       'ISM7-Anmeldung: '+((active?client.sid:failure?.loginOk)?'erfolgreich':evidence?.tlsVerified?(active?'ausstehend':'nicht bestätigt'):'noch nicht geprüft')
     ];
+    lines.push('Fachmann-Anmeldung: gesperrt (keine verifizierte lokale WOLF-Anmeldung)');
     const discovery=this.discoveryTest;
     lines.push('Geräteerkennung: '+(
       this.config.discoverDevices===false?'deaktiviert':
