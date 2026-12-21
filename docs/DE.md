@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.0.12` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.0` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.0.12.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.0.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -89,3 +89,21 @@ gesicherten Einstellungen einspielen.
 Nenne bitte die Adapterversion, ISM7i-Firmware, Betriebsart und
 den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
+
+
+## Experimentelle Steuerung in 0.1.0
+
+Standardmäßig deaktiviert. Ausschließlich Sollwertkorrektur des direkten
+Heizkreises (PTID 340028); Werte -4 bis +4 in 0,5er-Schritten. Nur bei
+passender Anlagenkonfiguration: Lesebus 0x35, bestätigter Schreibbus 0x30,
+BM-2 erkannt, passende Zuordnung, Scan aus. Der Parameter muss auch in
+der BM-2-Bedienung tatsächlich verfügbar sein. Die Herstellerbedingung C_3175
+wird nicht ausgewertet. Push wird bei aktiver Schreibfunktion deaktiviert.
+Die Version ist bislang nur mit simulierten Antworten getestet.
+
+Im Tab Steuerung freigeben. Ein Schreibauftrag wird über
+`wolf-local.0.control.directHeatingCorrection` mit ack=false ausgelöst;
+der normale Messpunkt bleibt unverändert schreibgeschützt. Wert und
+Betriebszustand werden vor der Änderung gelesen. Nur ein Schreibtelegramm,
+danach Rücklesen. Keine automatische Wiederholung, auch nicht bei Timeout.
+Bei `info.writeStatus=uncertain` immer den Istwert an der Anlage prüfen.
