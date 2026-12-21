@@ -30,3 +30,13 @@ assert rows[340020]['status']=='unknown-expert-level'
 assert rows[340021]['status']=='expert-blocked'
 assert report['counts']['template-missing']==5
 print('Write catalog audit fixture OK')
+# Timetable metadata is diagnostic only; no speculative converter or profile.
+devs={340000:ET.fromstring('<DeviceTemplate DTID="340000" Name="DHK"><ParameterReferenceList><ParameterReference PTID="320000" ExpertOnly="false"/></ParameterReferenceList></DeviceTemplate>')}
+params={320000:ET.fromstring('<OtherParameterDescriptor PTID="320000"><Name>Mo</Name><ReadOnlyConditionId>False</ReadOnlyConditionId></OtherParameterDescriptor>')}
+convs={320000:ET.fromstring('<Timeprog03F1ConverterTemplate CTID="320000"><Type>TIMEPROG_03F1</Type><DayOfWeek>1</DayOfWeek><HeatprogNumber>2</HeatprogNumber><ProgramType>0</ProgramType><HzkInstance>0</HzkInstance></Timeprog03F1ConverterTemplate>')}
+report=wa.audit(devs,params,convs,wa.known_profiles())
+row=next(r for r in report['parameters'] if r.get('parameterId')==320000)
+assert row['status']=='timetable-format-unverified'
+assert row['timetable']=={'DayOfWeek':'1','HeatprogNumber':'2','ProgramType':'0','HzkInstance':'0'}
+assert row['implementedCommand'] is None
+print('Timetable audit fixture OK')

@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.9 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.10 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.9)
+## Experimental writable parameters (0.1.10)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -26,7 +26,7 @@ on the XML templates and protocol of [zivillian/ism7mqtt](https://github.com/ziv
 ISM7i in 0.1.0. Direct curve base was confirmed on the reference CHA-10
 in 0.1.2 (34 → 33 → 34 °C). All five original direct circuit profiles
 were subsequently confirmed, including restoration of original settings. The
-reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (actual writes, readback and restoration on both circuits). Day-temperature commands were correctly rejected on that installation; they remain unverified. All write access is experimental. 0.1.8 adds two heating schedule selectors. 0.1.9 adds eight circuit-type-specific heating/cooling profile variants. These ten new profiles are verified in automated simulations only.
+reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (actual writes, readback and restoration on both circuits). Day-temperature commands were correctly rejected on that installation; they remain unverified. All write access is experimental. 0.1.8 adds two heating schedule selectors; both were subsequently confirmed with restoration on the reference installation running 0.1.9. 0.1.9 adds eight circuit-type-specific heating/cooling profile variants. 0.1.10 adds two BM-2 hot-water user functions. These latter ten profiles have been simulation-tested only.
 
 | Parameter | Direct heating circuit: command / PTID | Mixing circuit 1: command / PTID | XML range / step |
 |---|---|---|---|
@@ -91,7 +91,7 @@ can continue, but writing stays blocked until a successful discovery
 (on normal read mode, restart to retry failed discovery).
 This is a reference-topology resolver, not a universal WOLF address mapping:
 unknown devices and further logical circuits are not enabled for writing.
-0.1.7 introduced no new write profiles; 0.1.8 and 0.1.9 add only exact profiles on the same known routes.
+0.1.7 introduced no new write profiles; subsequent releases add only exact profiles on known routes.
 Device discovery, matching mapping, disabled scan and healthy authenticated
 session are required. Push is disabled while writing is enabled.
 For mixer 1 only, XML PTID 360050 accepts a null controller type. When this
@@ -121,7 +121,7 @@ configured eligibility (not proof of live readability), `info.writeStatus`,
 `info.lastWriteCommand`, `info.lastWriteError` and `info.lastWrite`.
 If the outcome is uncertain, check the device before another command.
 No automatic retries, no changes to historical recording. Enumerated commands expose their numeric choices in the object metadata;
-read IDs end in `.value` when the mapping has enum text. Only the selection of an existing heating or cooling schedule (1–3) is supported; editing time slots, other regulator variants, cooling curves, cooling temperature limits, hot water and safety/installer parameters
+read IDs end in `.value` when the mapping has enum text. Only the selection of an existing heating or cooling schedule (1–3) is supported; editing time slots, other regulator variants, cooling curves, cooling temperature limits, hot-water temperature/installer settings and safety parameters
 remain read-only pending separate verification. Schedule selection may change the heating periods; only use schedules already configured and visible in the BM-2 user menu. The new selectors require the exact matching enum mapping, live readback and the existing safety checks. Source: [pinned XML templates](https://github.com/zivillian/ism7mqtt/tree/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/Resources), PTIDs 340016 and 360016, US telegram 10159; both are non-expert parameters in device.xml. No vendor tables are bundled.
 
 ### Circuit-type-specific profiles (0.1.9)
@@ -142,6 +142,41 @@ C_3177/C_3178/C_3179/C_3181/C_3213/C_3214/C_3215/C_3217 are not fully evaluated.
 The global opt-in also covers these profiles when exact mapping and live
 checks permit them; `info.writeProfiles.requiredCircuitTypes` describes
 the additional precondition, not proof it is currently met.
+
+### BM-2 hot-water user commands (0.1.10)
+
+| Command | PTID / info number | Values |
+|---|---|---|
+| `control.bmHotWaterOnce` | 220042 / 10117 | 0 off, 1 on |
+| `control.bmCirculationSchedule` | 220019 / 10157 | 1, 2, 3 |
+
+These are explicit BM-2 user controls, not changes to temperature or protective
+settings. The first invokes the existing one-time hot-water function at the
+device's configured setpoint, the second selects an existing circulation schedule.
+Both use 0x35 read / 0x30 write and require unique live CHA and BM-2 devices, exact
+target and two safety mappings: CHA PTID 270062, info 12435 (hot-water presence),
+and BM-2 PTID 220138, info 10923 bit 8 (direct hot-water control source).
+Before and after the write, require a valid presence value of exactly 1
+(conservative assumption pending hardware verification) and control source 0
+(BM-2, not SmartHome). An absent, unknown or mismatched value rejects the command;
+a post-write failure is uncertain and is never automatically retried.
+The XML removal conditions C_2894/C_2897/C_3276 are not evaluated.
+Only issue a command if that function is actually available on the BM-2.
+The global opt-in applies, but route/mapping eligibility is not proof of
+current hot-water presence. No automatic water heating and no write access
+to hot-water temperatures, auxiliary heating, anti-legionella, protection,
+or installation parameters. Both new controls are simulation-tested only;
+the reference installation has no hot-water production.
+
+### Individual timetable slots
+
+The upstream [Timeprog03F1 converter](https://github.com/zivillian/ism7mqtt/blob/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/ISM7/Xml/Timeprog03F1ConverterTemplate.cs)
+and [Timeprog converter](https://github.com/zivillian/ism7mqtt/blob/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/ISM7/Xml/TimeprogConverterTemplate.cs)
+do not implement value decoding or writing. The offline audit now marks
+these references as `timetable-format-unverified` and lists available
+day/program/type/circuit metadata. This is diagnostic information, not
+decoded switching times. Individual timetable slots cannot yet be read
+or written by this adapter; no guessed telegrams are sent.
 
 ### Offline write-candidate audit
 
@@ -165,15 +200,15 @@ enabled. No vendor tables or credentials are bundled.
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.9
-iobroker url "$PWD/iobroker.wolf-local-0.1.9.tgz"
+npm pack iobroker.wolf-local@0.1.10
+iobroker url "$PWD/iobroker.wolf-local-0.1.10.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.9.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.10.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

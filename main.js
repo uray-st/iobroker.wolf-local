@@ -369,7 +369,7 @@ class WolfLocal extends utils.Adapter {
       const def=W.CATALOG.find(d=>d.command===p.command),r=this.addressRoutes.get(def.c.key);
       const ready=!!r?.controlReady&&r.readBus===p.readBus&&r.writeBus===p.writeBus;
       return {...p,mappingEnabled:p.enabled,enabled:p.enabled&&ready,
-        reason:p.reason||(!ready?(r?.reason||'Live-Adresszuordnung nicht bestätigt'):''),
+        reason:p.reason||(!ready?(r?.reason||r?.controlReason||'Live-Adresszuordnung nicht bestätigt'):''),
         addressStatus:r?.status??status,addressReady:ready};
     });
     for(const p of profiles)if(this.writeObjectEnabled.get(p.command)!==p.enabled){
