@@ -217,7 +217,7 @@
       "items": {
         "_warning": {
           "type": "staticText",
-          "text": "Nur direkter Heizkreis: Sollwertkorrektur. Standardmäßig aus. Nur nach Prüfung der Anlagenkonfiguration aktivieren. Kein automatischer Schreibversuch. Push wird bei aktivem Schreibprofil deaktiviert.",
+          "text": "Experimentell: Sollwertkorrektur und Heizkurve. Neue Freigaben sind standardmäßig aus. Heizkurve nur bei tatsächlich verfügbaren Werten und bestätigter Vorlauftemperatur-Obergrenze. Nicht die Sicherheitseinstellungen der Anlage verändern. Push wird bei Schreibfreigabe deaktiviert.",
           "sm": 12
         },
         "enableWrite": {
@@ -230,6 +230,48 @@
           "label": "Bestätigte Schreibadresse des direkten Heizkreises (0x30)",
           "hidden": "!data.enableWrite",
           "sm": 12
+        },
+        "enableMixerWrite": {
+          "type": "checkbox",
+          "label": "Mischerkreis 1: Temperaturanpassung freigeben",
+          "sm": 12,
+          "hidden": "!data.enableWrite"
+        },
+        "mixerHeatingWriteAddress": {
+          "type": "text",
+          "label": "Bestätigte Schreibadresse Mischerkreis 1 (0x80)",
+          "sm": 6,
+          "hidden": "!data.enableWrite || !data.enableMixerWrite"
+        },
+        "enableDirectCurve": {
+          "type": "checkbox",
+          "label": "Direkter Heizkreis: Heizkurve separat freigeben",
+          "sm": 12,
+          "hidden": "!data.enableWrite"
+        },
+        "directCurveMaxFlow": {
+          "type": "number",
+          "label": "Bestätigte maximale Vorlauftemperatur der Heizkurve direkt (°C)",
+          "min": 0,
+          "max": 90,
+          "sm": 6,
+          "hidden": "!data.enableWrite || !data.enableDirectCurve",
+          "tooltip": "0 sperrt Schreibzugriff. Nur die für die Anlage bestätigte Obergrenze verwenden; keine Sicherheitseinstellung ändern."
+        },
+        "enableMixerCurve": {
+          "type": "checkbox",
+          "label": "Mischerkreis 1: Heizkurve separat freigeben",
+          "sm": 12,
+          "hidden": "!data.enableWrite || !data.enableMixerWrite"
+        },
+        "mixerCurveMaxFlow": {
+          "type": "number",
+          "label": "Bestätigte maximale Vorlauftemperatur der Heizkurve Mischerkreis (°C)",
+          "min": 0,
+          "max": 90,
+          "sm": 6,
+          "hidden": "!data.enableWrite || !data.enableMixerWrite || !data.enableMixerCurve",
+          "tooltip": "0 sperrt Schreibzugriff. Nur die für die Anlage bestätigte Obergrenze verwenden; keine Sicherheitseinstellung ändern."
         }
       }
     }
