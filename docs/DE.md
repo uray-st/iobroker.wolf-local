@@ -9,8 +9,13 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 
 - Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
-- Für die Dateiauswahl eine Admin-Version mit Webkomponenten in JSON-Config
-  (ab `@iobroker/json-config` 10.1.24).
+- Für die grafische Dateiauswahl Admin mit Webkomponenten-Unterstützung in JSON-Config.
+  Laut [ioBroker-JSON-Config-Changelog](https://www.iobroker.com/docs/dev/adapterjsonconfig.md)
+  führte `@iobroker/json-config` 10.1.14 die Unterstützung von `webComponent` ein.
+  Version 10.1.24 korrigierte irreführende Erfolgsmeldungen bei `sendTo`-Timeouts
+  oder Verbindungsverlust. Daher wird für Einrichtung und Verbindungstests
+  10.1.24 oder neuer empfohlen. Dies sind Versionsangaben der JSON-Config-Komponente,
+  keine separat getestete Mindestversion dieses Adapters oder Versionsnummer des Admin-Adapters.
 - Ein autorisiertes PKCS#12-Clientzertifikat samt privatem Schlüssel.
   Laut [ISM7-Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md)
   erwartet das Modul ein von „LuCon Root CA (direct)“ signiertes Zertifikat.
@@ -42,6 +47,10 @@ beinhaltet keine Nutzungsrechte an fremden Zugangsdaten. Bei Unklarheiten
 und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
+
+Version 0.1.11 ist auf npm unter dem Dist-Tag `alpha` veröffentlicht.
+Für dieses Release die genaue Version wie unten angegeben verwenden;
+ohne Versionsangabe wählt npm `latest`, das auf eine ältere Version zeigen kann.
 
 1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.11` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
