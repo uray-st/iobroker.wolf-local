@@ -132,10 +132,10 @@ const operatingPoints=W.CATALOG.filter(d=>d.operating).map(d=>({
   id:d.c.group+'.'+d.key,parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],
   signed:d.wireScale!==1,scale:d.wireScale??0.1,offset:0,...(d.options?{options:d.options}:{})
 }));
-function operatingClient({old=1,actual=2,control=1,mode=9,missing=false,fail=false}={}){
+function operatingClient({old=1,actual=2,control=1,mode=9,circuitType=0,missing=false,fail=false}={}){
   const c={writes:[],async discover(){return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}]},
     async poll(bs,cb){const pts=bs.flatMap(b=>b.points);const rows=pts.flatMap(p=>{
-      const v=p.id==='check.control'?control:p.id==='check.mode'?mode:this.writes.length?actual:old;
+      const v=p.id==='check.control'?control:p.id==='check.mode'?mode:p.id==='check.circuitType'?circuitType:this.writes.length?actual:old;
       return p.options?[[p.id+'.value',v],[p.id+'.text',p.options[v]]]:[[p.id,v]];
     });await cb(rows);return {goodIds:new Set(missing?[]:pts.map(p=>p.id))};},
     async writeParameter(...args){this.writes.push(args);if(fail)throw Error('timeout');}};
@@ -144,7 +144,7 @@ function operatingClient({old=1,actual=2,control=1,mode=9,missing=false,fail=fal
 test('new operating profiles use exact converter, PTID, bus and enum mapping',()=>{
   const all=[...allPoints,...operatingPoints];
   const p=W.profiles(all,cfg);
-  assert.equal(p.active.size,24);
+  assert.equal(p.active.size,32);
   assert.equal(p.status.find(x=>x.command==='control.directProgram').readId,'DHK_BM-2_0x35.Program.value');
   for(const patch of [{signed:true},{scale:0.1},{telegrams:[10101]},{service:1},{parameterId:340029},{options:{0:'Aus',1:'Ein'}}]){
     const altered=all.map(p=>p.parameterId===340030?{...p,...patch}:p);
@@ -263,4 +263,46 @@ test('schedule selection writes once with live checks and confirms enum readback
       await assert.rejects(W.executeProfile(uncertain,def,3,()=>true,()=>{}),{uncertain:true});assert.equal(uncertain.writes.length,1);
     }
   }
+});
+
+test('additional cooling commands require exact enum, matching live circuit type and confirmed readback',async()=>{
+  for(const [key,bus] of [['direct','0x30'],['mixer','0x85']]){
+    for(const [suffix,number,target,type,wrong] of [
+      ['CombinedProgram',9025,4,1,[0,2,3,undefined]],
+      ['CoolingProgram',9026,2,2,[0,1,3,undefined]],
+      ['CoolingScheduleProgram',10822,3,1,[0,3,undefined]],
+      ['CoolingRoomInfluence',9007,1,2,[0,3,undefined]]
+    ]){
+      const command='control.'+key+suffix;
+      const def=W.profiles(operatingPoints,cfg).active.get(command);
+      const old=suffix==='CoolingRoomInfluence'?0:1;
+      const valid=operatingClient({old,actual:target,circuitType:type});
+      assert.equal((await W.executeProfile(valid,def,target,()=>true,()=>{})).actual,target);
+      assert.deepEqual(valid.writes,[[bus,number,target]]);
+      for(const circuitType of wrong){
+        const c=operatingClient({old,actual:target,circuitType});
+        await assert.rejects(W.executeProfile(c,def,target,()=>true,()=>{}));assert.deepEqual(c.writes,[]);
+      }
+      const missing=operatingClient({old,actual:target,circuitType:type});
+      const poll=missing.poll.bind(missing);missing.poll=async(bs,cb)=>{const r=await poll(bs,cb);r.goodIds.delete('check.circuitType');return r;};
+      await assert.rejects(W.executeProfile(missing,def,target,()=>true,()=>{}));assert.deepEqual(missing.writes,[]);
+      for(const p of [{options:undefined},{signed:true},{scale:0.1},{telegrams:[9024]}]){
+        assert.equal(W.profiles(operatingPoints.map(x=>x.parameterId===def.parameterId?{...x,...p}:x),cfg).active.has(command),false);
+      }
+      assert.match(P.parameterRequest(1,bus,number,target),/<iwr /);
+      assert.throws(()=>P.parameterRequest(1,bus,number,def.max+1));
+      assert.throws(()=>P.parameterRequest(1,bus,9024,1));
+      assert.throws(()=>P.parameterRequest(1,bus,9005,1));
+      const fail=operatingClient({old,actual:target,circuitType:type,fail:true});
+      await assert.rejects(W.executeProfile(fail,def,target,()=>true,()=>{}),{uncertain:true});assert.equal(fail.writes.length,1);
+    }
+  }
+});
+test('cooling write with changing circuit type during readback is uncertain, not retried',async()=>{
+  const def=W.profiles(operatingPoints,cfg).active.get('control.directCoolingScheduleProgram');
+  const c=operatingClient({old:1,actual:2,circuitType:1});
+  const poll=c.poll.bind(c);
+  c.poll=async(bs,cb)=>poll(bs,rows=>cb(rows.map(([id,v])=>[id,id==='check.circuitType'&&c.writes.length?2:v])));
+  await assert.rejects(W.executeProfile(c,def,2,()=>true,()=>{}),{uncertain:true});
+  assert.equal(c.writes.length,1);
 });

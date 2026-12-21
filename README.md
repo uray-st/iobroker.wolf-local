@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.8 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.9 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.8)
+## Experimental writable parameters (0.1.9)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -26,7 +26,7 @@ on the XML templates and protocol of [zivillian/ism7mqtt](https://github.com/ziv
 ISM7i in 0.1.0. Direct curve base was confirmed on the reference CHA-10
 in 0.1.2 (34 → 33 → 34 °C). All five original direct circuit profiles
 were subsequently confirmed, including restoration of original settings. The
-reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (actual writes, readback and restoration on both circuits). Day-temperature commands were correctly rejected on that installation; they remain unverified. All write access is experimental. 0.1.8 adds two heating schedule selectors, verified in automated simulations only.
+reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (actual writes, readback and restoration on both circuits). Day-temperature commands were correctly rejected on that installation; they remain unverified. All write access is experimental. 0.1.8 adds two heating schedule selectors. 0.1.9 adds eight circuit-type-specific heating/cooling profile variants. These ten new profiles are verified in automated simulations only.
 
 | Parameter | Direct heating circuit: command / PTID | Mixing circuit 1: command / PTID | XML range / step |
 |---|---|---|---|
@@ -41,6 +41,10 @@ reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (ac
 | Room influence | `control.directRoomInfluence` / 340010 | `control.mixerRoomInfluence` / 360010 | 0 off, 1 on |
 | Operating program | `control.directProgram` / 340030 | `control.mixerProgram` / 360065 | 0 standby, 1 auto, 2 permanent, 3 saving |
 | Heating schedule selection (not time slots) | `control.directScheduleProgram` / 340016 | `control.mixerScheduleProgram` / 360016 | 1, 2, 3 (integer) |
+| Combined heating/cooling operating program | `control.directCombinedProgram` / 340047 | `control.mixerCombinedProgram` / 360134 | 0–6, integer; see enum |
+| Cooling-only operating program | `control.directCoolingProgram` / 340048 | `control.mixerCoolingProgram` / 360135 | 0–2, integer; see enum |
+| Cooling schedule selection | `control.directCoolingScheduleProgram` / 340059 | `control.mixerCoolingScheduleProgram` / 360151 | 1, 2, 3 |
+| Cooling room influence | `control.directCoolingRoomInfluence` / 340050 | `control.mixerCoolingRoomInfluence` / 360136 | 0 off, 1 on |
 | Day temperature (controller type 3 only) | `control.directDayTemperature` / 340040 | `control.mixerDayTemperature` / 360084 | 5–30 °C / 0.5 °C |
 
 These XML ranges are **not recommendations or safe values for any installation**.
@@ -87,7 +91,7 @@ can continue, but writing stays blocked until a successful discovery
 (on normal read mode, restart to retry failed discovery).
 This is a reference-topology resolver, not a universal WOLF address mapping:
 unknown devices and further logical circuits are not enabled for writing.
-0.1.7 introduced no new write profiles; 0.1.8 adds only the two heating schedule selectors on the same known routes.
+0.1.7 introduced no new write profiles; 0.1.8 and 0.1.9 add only exact profiles on the same known routes.
 Device discovery, matching mapping, disabled scan and healthy authenticated
 session are required. Push is disabled while writing is enabled.
 For mixer 1 only, XML PTID 360050 accepts a null controller type. When this
@@ -117,23 +121,59 @@ configured eligibility (not proof of live readability), `info.writeStatus`,
 `info.lastWriteCommand`, `info.lastWriteError` and `info.lastWrite`.
 If the outcome is uncertain, check the device before another command.
 No automatic retries, no changes to historical recording. Enumerated commands expose their numeric choices in the object metadata;
-read IDs end in `.value` when the mapping has enum text. Only the selection of an existing heating schedule (1–3) is supported; editing time slots, other regulator variants, cooling, hot water and safety/installer parameters
+read IDs end in `.value` when the mapping has enum text. Only the selection of an existing heating or cooling schedule (1–3) is supported; editing time slots, other regulator variants, cooling curves, cooling temperature limits, hot water and safety/installer parameters
 remain read-only pending separate verification. Schedule selection may change the heating periods; only use schedules already configured and visible in the BM-2 user menu. The new selectors require the exact matching enum mapping, live readback and the existing safety checks. Source: [pinned XML templates](https://github.com/zivillian/ism7mqtt/tree/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/Resources), PTIDs 340016 and 360016, US telegram 10159; both are non-expert parameters in device.xml. No vendor tables are bundled.
+
+### Circuit-type-specific profiles (0.1.9)
+
+The four additional profiles per circuit require exact enum mapping and a live read
+of the **effective** circuit type (read-only telegram 9024, not the configured
+type 9005): 1 = heating + cooling, 2 = cooling only. CombinedProgram is
+only allowed for type 1, CoolingProgram only for type 2; CoolingScheduleProgram
+and CoolingRoomInfluence require type 1 or 2. Missing or unknown type, heating-only
+type 0, or changed type at readback blocks or leaves the outcome uncertain.
+The wire enum for combined operation is 0 standby, 1 auto, 2 auto heating,
+3 auto cooling, 4 permanent, 5 permanent cooling, 6 saving. For cooling-only
+operation it is 0 standby, 1 auto, 2 permanent cooling. The new profiles
+do not enable cooling on a heating-only installation and never write
+the circuit type or cooling curves. Only use controls visible in the BM-2
+for the actual installation. The relevant vendor removal conditions
+C_3177/C_3178/C_3179/C_3181/C_3213/C_3214/C_3215/C_3217 are not fully evaluated.
+The global opt-in also covers these profiles when exact mapping and live
+checks permit them; `info.writeProfiles.requiredCircuitTypes` describes
+the additional precondition, not proof it is currently met.
+
+### Offline write-candidate audit
+
+For the six reference templates (ISM, CHA, BM-2, MM, direct and mixer 1),
+the new tool lists every parameter reference and its XML conditions,
+converter, expert flag and implemented profile, if any:
+
+```bash
+python3 tools/audit-write-catalog.py /path/to/local/xml-templates > write-catalog.json
+```
+
+The report never sends requests to a heater and does not change any mapping or
+write permission. An XML candidate is not an enabled command. Unsupported
+multiword/time slots, unknown or ambiguous variants, conditional/unknown
+read-only status, expert settings, additional device families, and
+protective parameters require separate verification and are not automatically
+enabled. No vendor tables or credentials are bundled.
 
 ## Installation and verification
 
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.8
-iobroker url "$PWD/iobroker.wolf-local-0.1.8.tgz"
+npm pack iobroker.wolf-local@0.1.9
+iobroker url "$PWD/iobroker.wolf-local-0.1.9.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.8.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.9.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

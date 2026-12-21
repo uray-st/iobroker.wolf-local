@@ -14,3 +14,19 @@ assert len(c['physical'])==3 and len(c['points'])==7
 assert c['profile']=='CHA-BM2-MM-tested-v1'
 assert {p['id'] for p in c['points']} >= {'CHA_0x8.Temperature','MK_BM-2_0x85.Temperature','raw.BM-2_0x35.Info_10179'}
 print('Catalog fixture OK')
+
+spec=importlib.util.spec_from_file_location('write_audit',root/'tools/audit-write-catalog.py')
+wa=importlib.util.module_from_spec(spec);spec.loader.exec_module(wa)
+devs={340000:ET.fromstring('<DeviceTemplate DTID="340000" Name="DHK"><ParameterReferenceList><ParameterReference PTID="340016" ExpertOnly="false"/><ParameterReference PTID="340017" ExpertOnly="true"/><ParameterReference PTID="340018" ExpertOnly="false"/><ParameterReference PTID="340019" ExpertOnly="false"/><ParameterReference PTID="340020"/><ParameterReference PTID="340021" ExpertOnly="false"/><ParameterReference PTID="340021" ExpertOnly="true"/></ParameterReferenceList></DeviceTemplate>')}
+params={i:ET.fromstring(f'<ListParameterDescriptor PTID="{i}"><Name>test</Name><ReadOnlyConditionId>{"True" if i==340018 else "False"}</ReadOnlyConditionId><KeyValueList>1;1;2;2;3;3</KeyValueList></ListParameterDescriptor>') for i in range(340016,340022)}
+convs={i:ET.fromstring(f'<NumericConverter16Template CTID="{i}"><Type>US</Type><TelegramNr>10159</TelegramNr></NumericConverter16Template>') for i in params}
+report=wa.audit(devs,params,convs,wa.known_profiles())
+rows={r['parameterId']:r for r in report['parameters'] if 'parameterId' in r}
+assert rows[340016]['status']=='implemented-profile'
+assert rows[340017]['status']=='expert-blocked'
+assert rows[340018]['status']=='read-only'
+assert rows[340019]['status']=='candidate-review-required'
+assert rows[340020]['status']=='unknown-expert-level'
+assert rows[340021]['status']=='expert-blocked'
+assert report['counts']['template-missing']==5
+print('Write catalog audit fixture OK')
