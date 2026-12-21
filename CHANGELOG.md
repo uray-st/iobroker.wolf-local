@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0 – experimental alpha
+- Optional single-parameter direct heating correction, disabled by default.
+- Validate operating conditions, value and exact profile; serialize writes with reads, verify readback, never resend automatically.
+- Separate command state and write diagnostics. Real-device verification pending.
+
 ## 0.0.12 – Alpha
 - Document the external certificate reference and user responsibility for authorized sourcing in English and German.
 - Select a PKCS#12 client file in Admin and store it as a protected, encrypted instance setting.

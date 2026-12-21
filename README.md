@@ -1,6 +1,6 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.0.12 (Alpha)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.0 (Experimental)
 
-An experimental read-only ioBroker adapter for local WOLF ISM7 communication,
+An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
 short installation and verification checklist.
 
@@ -15,22 +15,46 @@ and depend on the response time of the installed devices.
 - Initial serial read of all configured points, then serial push subscriptions for proven readable points, max 20 distinct telegrams in each bundle. Default requested push interval 15 seconds (configurable 10–60); actual timing is firmware-dependent. Push and pull responses are dispatched by their bundle ID; incomplete multiword push messages do not overwrite counters. A full pull is still performed at the configured 30–300-second interval (60 s by default), for reconciliation and points without complete push messages.
 - If discovery is unsupported, the previous mapping remains. If the device refuses push, times out, disconnects, or stops providing valid push values, subscriptions are discarded and the adapter falls back to pull until restarted (or a bounded, opt-in retry). No automatic retries of failed credentials or fingerprints. Only one TLS connection is used.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
-- Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages.
+- Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
+
+## Experimental write access (0.1.0)
+Disabled by default. Only the direct BM-2 heating circuit correction (PTID
+340028) is supported, not mixer circuits, operating programs or safety
+parameters. Derived from the XML templates and write protocol of
+[zivillian/ism7mqtt](https://github.com/zivillian/ism7mqtt) (GPL-3.0).
+Range -4 to +4, step 0.5. Read address 0x35; write address 0x30 must be
+confirmed against your own configuration (ism7mqtt defaults to read
+address minus 5 if WriteBusAddress is absent). If your installation differs,
+leave the feature disabled. This version has only been tested with simulated
+responses. Vendor removal condition C_3175 is not evaluated; do not enable
+unless the parameter is available and appropriate in your BM-2 controls.
+
+Opt in to the Steuerung tab, confirm the address and save. Requires
+device discovery, matching mapping, scan disabled and a working connection.
+Push is disabled during write-enabled operation. The only command state is
+`wolf-local.0.control.directHeatingCorrection` (number, ack=false).
+The normal measured state remains read-only. A command is checked for freshness,
+the device is identified again, current value and two operating conditions
+are read, and only then is a single write attempted. A fresh readback is
+required for confirmation; never resend an uncertain command automatically.
+The command state is cleared to null. See info.writeStatus,
+info.lastWriteError and info.lastWrite. Review a failed or uncertain
+command on the actual device before issuing a new command.
 
 ## Installation and verification
 
-The published alpha can be installed from npm as follows (run on the ioBroker host):
+Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.0.12
-iobroker url "$PWD/iobroker.wolf-local-0.0.12.tgz"
+npm pack iobroker.wolf-local@0.1.0
+iobroker url "$PWD/iobroker.wolf-local-0.1.0.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.0.12.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.0.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

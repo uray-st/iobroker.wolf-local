@@ -36,7 +36,7 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
   }
   const module={exports:{}};
   const certificates={...require('../lib/certificates'),observeServer};
-  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
+  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,AbortController,setTimeout,clearTimeout});
   const a=module.exports();a.scheduleFreshness=()=>{};a.schedule=(ms)=>{a.scheduled=ms;};return {a,clients};
 }
@@ -67,7 +67,7 @@ test('Admin tabs expose every saved setting once and keep the connection check o
   const config=require('../admin/jsonConfig.json');
   const {native}=require('../io-package.json');
   assert.equal(config.type,'tabs');
-  assert.deepEqual(Object.keys(config.items),['_connection','_advanced']);
+  assert.deepEqual(Object.keys(config.items),['_connection','_advanced','_control']);
   const tabs=Object.values(config.items);
   assert.ok(tabs.every(tab=>tab.type==='panel'));
   const fields=tabs.flatMap(tab=>Object.keys(tab.items));

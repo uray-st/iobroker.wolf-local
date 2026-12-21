@@ -210,6 +210,28 @@
           "sm": 6
         }
       }
+    },
+    "_control": {
+      "type": "panel",
+      "label": "Steuerung (experimentell)",
+      "items": {
+        "_warning": {
+          "type": "staticText",
+          "text": "Nur direkter Heizkreis: Sollwertkorrektur. Standardmäßig aus. Nur nach Prüfung der Anlagenkonfiguration aktivieren. Kein automatischer Schreibversuch. Push wird bei aktivem Schreibprofil deaktiviert.",
+          "sm": 12
+        },
+        "enableWrite": {
+          "type": "checkbox",
+          "label": "Experimentelle Schreibfunktion freigeben",
+          "sm": 12
+        },
+        "directHeatingWriteAddress": {
+          "type": "text",
+          "label": "Bestätigte Schreibadresse des direkten Heizkreises (0x30)",
+          "hidden": "!data.enableWrite",
+          "sm": 12
+        }
+      }
     }
   },
   "i18n": false

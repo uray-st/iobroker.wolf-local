@@ -1,14 +1,14 @@
 {
   "common": {
     "name": "wolf-local",
-    "version": "0.0.12",
+    "version": "0.1.0",
     "titleLang": {
       "en": "Wolf ISM7i Local",
       "de": "Wolf ISM7i Local"
     },
     "desc": {
-      "en": "Experimental read-only ISM7 connection",
-      "de": "Experimenteller lokaler Leseadapter für ISM7"
+      "en": "Experimental ISM7 connection with optional limited write access",
+      "de": "Experimentelle ISM7-Verbindung mit optionalem begrenztem Schreibzugriff"
     },
     "authors": [
       "wolf-local contributors"
@@ -74,7 +74,9 @@
     "priorityOverrides": "{}",
     "batchPause": 1,
     "pushAutoRetry": false,
-    "priorityBatchLimit": 12
+    "priorityBatchLimit": 12,
+    "enableWrite": false,
+    "directHeatingWriteAddress": ""
   },
   "instanceObjects": [
     {
