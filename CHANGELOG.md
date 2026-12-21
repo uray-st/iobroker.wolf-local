@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 – experimental alpha
+- Add 12 centrally enabled, exact operating profiles: savings factor, winter/summer threshold, ECO/ABS, room influence, operating program and day temperature (controller type 3 only), for each circuit.
+- Support unsigned enum telegrams and publish numeric and text readback states; validate raw ranges and existing live inventory, controller and operating mode.
+- Keep arbitrary writes, service/safety settings and unverified variants disabled. Direct curve base confirmed on reference hardware in 0.1.2; new profiles simulation-tested only. Existing central opt-in covers new matching profiles.
+
 ## 0.1.2 – experimental alpha
 - One explicit central opt-in for all matching known write profiles, no separate circuit or curve permission.
 - Preserve read/write-address conflict checks. No automatic expansion of older write permissions on upgrade.

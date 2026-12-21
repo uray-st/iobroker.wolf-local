@@ -61,7 +61,7 @@ test('never retries a write on timeout or mismatched readback',async()=>{
   }
 });
 
-const extraPoints=W.CATALOG.filter(d=>d.command!==W.COMMAND).map(d=>({
+const extraPoints=W.CATALOG.filter(d=>d.command!==W.COMMAND&&!d.operating).map(d=>({
   id:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,
   kind:'number',telegrams:[d.number],signed:true,scale:0.1,offset:0
 }));
@@ -97,7 +97,7 @@ test('automatic flow ceiling is live existing curve, with no arbitrary raised li
 test('new wire requests restrict addresses, telegram types and signed range',()=>{
   assert.match(P.parameterRequest(2,'0x80',10111,65416),/ba="0x80" in="10111" dl="0x88" dh="0xFF"/);
   assert.throws(()=>P.parameterRequest(2,'0x85',10108,350));
-  assert.throws(()=>P.parameterRequest(2,'0x80',10100,1));
+  assert.throws(()=>P.parameterRequest(2,'0x80',10101,1));
   assert.throws(()=>P.parameterRequest(2,'0x80',10108,351));
   assert.equal(P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x80" in="10111" st="OK"/></tbres>',2,'0x80',10111),true);
   assert.throws(()=>P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x30" in="10111" st="OK"/></tbres>',2,'0x80',10111));
@@ -120,4 +120,53 @@ test('mixer correction matches its own bus and is never resent on timeout',async
   const fail=curveClient({fail:true});
   await assert.rejects(W.executeProfile(fail,def,0.5,()=>true,()=>{}),{uncertain:true});
   assert.equal(fail.writes.length,1);
+});
+
+const operatingPoints=W.CATALOG.filter(d=>d.operating).map(d=>({
+  id:d.c.group+'.'+d.key,parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],
+  signed:d.wireScale!==1,scale:d.wireScale??0.1,offset:0,...(d.options?{options:d.options}:{})
+}));
+function operatingClient({old=1,actual=2,control=1,mode=9,missing=false,fail=false}={}){
+  const c={writes:[],async discover(){return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}]},
+    async poll(bs,cb){const pts=bs.flatMap(b=>b.points);const rows=pts.flatMap(p=>{
+      const v=p.id==='check.control'?control:p.id==='check.mode'?mode:this.writes.length?actual:old;
+      return p.options?[[p.id+'.value',v],[p.id+'.text',p.options[v]]]:[[p.id,v]];
+    });await cb(rows);return {goodIds:new Set(missing?[]:pts.map(p=>p.id))};},
+    async writeParameter(...args){this.writes.push(args);if(fail)throw Error('timeout');}};
+  return c;
+}
+test('new operating profiles use exact converter, PTID, bus and enum mapping',()=>{
+  const all=[...allPoints,...operatingPoints];
+  const p=W.profiles(all,cfg);
+  assert.equal(p.active.size,22);
+  assert.equal(p.status.find(x=>x.command==='control.directProgram').readId,'DHK_BM-2_0x35.Program.value');
+  for(const patch of [{signed:true},{scale:0.1},{telegrams:[10101]},{service:1},{parameterId:340029},{options:{0:'Aus',1:'Ein'}}]){
+    const altered=all.map(p=>p.parameterId===340030?{...p,...patch}:p);
+    assert.equal(W.profiles(altered,cfg).active.has('control.directProgram'),false);
+  }
+  assert.equal(W.profiles(all,{}).active.size,0);
+});
+test('operating commands encode unsigned enums and signed tenths, publish enum states',async()=>{
+  const active=W.profiles(operatingPoints,cfg).active;
+  for(const [command,target,raw,number,bus] of [
+    ['directProgram',2,2,10100,'0x30'],['mixerProgram',2,2,10100,'0x80'],
+    ['mixerRoomInfluence',0,0,651,'0x80'],['directSavingsFactor',2.5,25,10113,'0x30'],
+    ['mixerEcoAbs',-2.5,65511,279,'0x80'],['directSummerThreshold',20,200,278,'0x30'],
+    ['directDayTemperature',20.5,205,10109,'0x30']]){
+    const def=active.get('control.'+command),old=command.includes('Day')?20:1;
+    const c=operatingClient({old,actual:target,control:command.includes('Day')?3:1});const pub=[];
+    const res=await W.executeProfile(c,def,target,()=>true,rows=>pub.push(...rows));
+    assert.equal(res.actual,target);assert.deepEqual(c.writes,[[bus,number,raw]]);
+    assert.equal(pub[0][1],target);
+    if(def.options)assert.deepEqual(pub,[[def.point.id+'.value',target],[def.point.id+'.text',def.options[target]]]);
+    assert.match(P.parameterRequest(1,bus,number,raw),/<iwr /);
+  }
+});
+test('operating writes reject unsuitable controller, stale reads and unsupported raw values',async()=>{
+  const active=W.profiles(operatingPoints,cfg).active;
+  for(const [cmd,target,opts] of [['directDayTemperature',21,{old:20,control:1}],['directDayTemperature',21,{old:20,control:2}],['mixerProgram',2,{mode:13}],['mixerSavingsFactor',2,{missing:true}],['mixerRoomInfluence',2,{}]]){
+    const c=operatingClient(opts);await assert.rejects(W.executeProfile(c,active.get('control.'+cmd),target,()=>true,()=>{}));assert.deepEqual(c.writes,[]);
+  }
+  for(const [n,raw] of [[10100,4],[651,2],[279,65535],[10109,301],[10113,105],[278,405]])assert.throws(()=>P.parameterRequest(1,'0x30',n,raw));
+  const c=operatingClient({fail:true});await assert.rejects(W.executeProfile(c,active.get('control.mixerProgram'),2,()=>true,()=>{}),{uncertain:true});assert.equal(c.writes.length,1);
 });

@@ -11,7 +11,7 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
   const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
   const W=require('../lib/write-control');
-  if(writeTest)points.push(...W.CATALOG.map(d=>({id:d.command===W.COMMAND?W.READ_ID:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:true,scale:0.1})));
+  if(writeTest)points.push(...W.CATALOG.filter(d=>!d.operating).map(d=>({id:d.command===W.COMMAND?W.READ_ID:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:true,scale:0.1})));
   const clients=[];
   class Adapter extends EventEmitter{
     constructor(){super();this.config=config;this.namespace='wolf-local.0';this.stateSubscriptions=[];this.states=new Map();this.objects=new Map();this.log={info(){},warn(){},error(m){throw Error(m);}};}

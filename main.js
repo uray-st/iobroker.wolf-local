@@ -219,7 +219,7 @@ class WolfLocal extends utils.Adapter {
       await this.setObjectNotExistsAsync('control',{type:'channel',common:{name:'Experimentelle Steuerung'},native:{}});
       for(const def of W.CATALOG){
         const enabled=this.writeProfiles.has(def.command),status=writes.status.find(x=>x.command===def.command);
-        await this.extendObjectAsync(def.command,{type:'state',common:{name:def.name+' (Schreibauftrag)',type:'number',role:'level',read:true,write:enabled,min:def.min,max:status.max,step:def.step,...(def.unit?{unit:def.unit}:{})},native:{parameterId:def.parameterId}});
+        await this.extendObjectAsync(def.command,{type:'state',common:{name:def.name+' (Schreibauftrag)',type:'number',role:'level',read:true,write:enabled,min:def.min,max:status.max,step:def.step,...(def.options?{states:def.options}:{}),...(def.unit?{unit:def.unit}:{})},native:{parameterId:def.parameterId}});
         await this.setStateAsync(def.command,null,true);
         if(enabled)await this.subscribeStatesAsync(def.command);
       }

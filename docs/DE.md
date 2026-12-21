@@ -10,7 +10,7 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 - Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
 - Für die Dateiauswahl eine Admin-Version mit Webkomponenten in JSON-Config
-  (ab `@iobroker/json-config` 10.1.24).
+  (ab `@iobroker/json-config` 10.1.34).
 - Ein autorisiertes PKCS#12-Clientzertifikat samt privatem Schlüssel.
   Laut [ISM7-Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md)
   erwartet das Modul ein von „LuCon Root CA (direct)“ signiertes Zertifikat.
@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.2` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.3` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.2.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.3.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,12 +91,12 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.2
+## Experimentelle Steuerung in 0.1.3
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
-Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. Alle neuen
-Schreibprofile für Mischerkreis 1 und Heizkurven sind noch nicht an einer
-realen Anlage erprobt, sondern nur mit simulierten Antworten.
+Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
+wurde auch die Sockeltemperatur direkt (34 → 33 → 34 °C) bestätigt.
+Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 
 | Parameter | Schreibobjekt direkt | Schreibobjekt Mischerkreis 1 |
 |---|---|---|
@@ -105,16 +105,22 @@ realen Anlage erprobt, sondern nur mit simulierten Antworten.
 | Startpunkt Heizkurve | control.directCurveStart | control.mixerCurveStart |
 | Normaußentemperatur Heizkurve | control.directCurveOutdoor | control.mixerCurveOutdoor |
 | Vorlauftemperatur Heizkurve | control.directCurveFlow | control.mixerCurveFlow |
+| Sparfaktor | control.directSavingsFactor | control.mixerSavingsFactor |
+| Winter/Sommer Umschaltung | control.directSummerThreshold | control.mixerSummerThreshold |
+| ECO/ABS | control.directEcoAbs | control.mixerEcoAbs |
+| Raumeinfluss (0 aus, 1 ein) | control.directRoomInfluence | control.mixerRoomInfluence |
+| Programmwahl (0 Standby, 1 Auto, 2 Permanent, 3 Sparen) | control.directProgram | control.mixerProgram |
+| Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-012)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-013)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
 Im Tab Steuerung gibt es nur noch **Alle unterstützten Schreibparameter
-zentral freigeben**. Nach dem Update einmal bewusst aktivieren; die alte
-Freigabe wird aus Sicherheitsgründen nicht automatisch auf neue Parameter
-ausgedehnt. Bekannte Zuordnungen sind direkter Heizkreis 0x35/0x30 und
+zentral freigeben**. Die zentrale Freigabe aus 0.1.2 gilt für die neuen
+eindeutig zugeordneten Profile; es gibt keine zusätzlichen Freigaben.
+Ohne frischen Schreibauftrag wird kein Wert verändert. Bekannte Zuordnungen sind direkter Heizkreis 0x35/0x30 und
 logischer Mischerkreis 1 0x85/0x80. Das physische MM 0x51 ist nicht die
 Schreibadresse. Abweichende explizite Zuordnungen blockieren den jeweiligen
 Schreibzugriff; es werden keine beliebigen Adressen geraten.
@@ -128,10 +134,10 @@ bestätigte Obergrenze eingetragen werden (0 = aktuelle gelesene Temperatur).
 Das ist keine weitere Freigabe. Keine automatische Wiederholung.
 Bei unbestätigtem Ergebnis am BM-2 nachsehen.
 
-Die Heizkurven waren beim bisherigen Scan der Referenzanlage nicht lesbar;
-in diesem Fall werden Schreibaufträge abgewiesen. Herstellerbedingungen
+Bei einem nicht lesbaren Wert wird der Schreibauftrag abgewiesen.
+Die Tagtemperatur erfordert zusätzlich den aktuell gelesenen Reglertyp 3. Herstellerbedingungen
 C_3175/C_3204/C_3094/C_3099 sind nicht ausgewertet. Nur am BM-2 selbst
 verfügbare Parameter freigeben. Keine Änderung von Sicherheitseinstellungen
-oder Umgehung des Fachhandwerkerzugangs. Tag-/Spartemperatur und Programmwahl
-folgen erst nach Prüfung. `info.writeProfiles` zeigt konfigurationsseitige
+oder Umgehung des Fachhandwerkerzugangs. Zeitprogramme, weitere Reglertypen, Kühlung, Warmwasser sowie Fachhandwerker-
+und Schutzparameter bleiben schreibgeschützt. `info.writeProfiles` zeigt konfigurationsseitige
 Freigaben, `info.writeStatus` und `info.lastWriteError` die Ergebnisse.
