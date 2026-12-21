@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.7` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.8` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.7.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.8.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,13 +91,13 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.7
+## Experimentelle Steuerung in 0.1.8
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
 wurden alle fünf ursprünglichen Schreibprofile des direkten Heizkreises
 inklusive Rückstellung bestätigt.
-Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
+Mit 0.1.7 wurden 20 von 22 Profilen in beiden Heizkreisen an der Referenzanlage durch Schreiben, Rücklesen und Rückstellen bestätigt. Die Tagtemperatur wurde dort wegen des Reglertyps bzw. nicht lesbarer Sicherheitsabfrage abgelehnt. Die beiden neuen Zeitprogramm-Auswahlen in 0.1.8 sind bisher nur in automatisierten Simulationen geprüft. Sämtliche Schreibzugriffe bleiben experimentell.
 
 | Parameter | Schreibobjekt direkt | Schreibobjekt Mischerkreis 1 |
 |---|---|---|
@@ -111,10 +111,11 @@ Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 | ECO/ABS | control.directEcoAbs | control.mixerEcoAbs |
 | Raumeinfluss (0 aus, 1 ein) | control.directRoomInfluence | control.mixerRoomInfluence |
 | Programmwahl (0 Standby, 1 Auto, 2 Permanent, 3 Sparen) | control.directProgram | control.mixerProgram |
+| Zeitprogramm Heizen (Auswahl 1, 2 oder 3) | control.directScheduleProgram | control.mixerScheduleProgram |
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-017)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-018)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -147,7 +148,7 @@ neuen Sitzung erneut ermittelt. Vor jedem Schreibauftrag wird die
 Geräteliste erneut live abgefragt. Schlägt die Erkennung fehl, bleiben
 Lesewerte verfügbar, Schreibzugriffe sind bis zur erneuten erfolgreichen
 Erkennung gesperrt (im normalen Lesemodus nach Neustart erneut versuchen).
-Es werden keine neuen Schreibparameter oder Geräte freigeschaltet.
+0.1.8 ergänzt lediglich die zwei Zeitprogramm-Auswahlen an den bereits bekannten Adressen, keine weiteren Geräte.
 
 Alle vier Heizkurvenwerte werden vor dem Schreiben gelesen und geprüft,
 höchstens 1 °C pro Auftrag, anschließend werden erneut alle vier Werte
@@ -164,11 +165,10 @@ zulässig, wenn zwei vollständige Live-Abfragen eine eindeutig zugeordnete
 TO-Antwort oder die am Referenzgerät beobachtete ER-Antwort ohne
 Nutzdaten ausschließlich für Bus 0x85 / Telegramm 5266 liefern. Alle Pflichtwerte und die
 Betriebsart müssen lesbar sein; Verbindungsfehler, andere Fehlerantworten
-oder fehlende Zuordnung werden nicht akzeptiert. Diese Ausnahme ist noch
-nicht praktisch schreibgetestet.
+oder fehlende Zuordnung werden nicht akzeptiert. Dieser Schreibpfad wurde in 0.1.7 an der Referenzanlage bestätigt.
 Die Tagtemperatur erfordert zusätzlich den aktuell gelesenen Reglertyp 3. Herstellerbedingungen
-C_3175/C_3204/C_3094/C_3099 sind nicht ausgewertet. Nur am BM-2 selbst
+C_3175/C_3204/C_3094/C_3099/C_3180/C_3216 sind nicht ausgewertet. Nur am BM-2 selbst
 verfügbare Parameter freigeben. Keine Änderung von Sicherheitseinstellungen
-oder Umgehung des Fachhandwerkerzugangs. Zeitprogramme, weitere Reglertypen, Kühlung, Warmwasser sowie Fachhandwerker-
+oder Umgehung des Fachhandwerkerzugangs. Nur die Auswahl eines vorhandenen Heizzeitprogramms 1–3 ist möglich, nicht die Bearbeitung der Schaltzeiten. Die Auswahl kann die Heizzeiten verändern; nur am BM-2 konfigurierte und verfügbare Programme auswählen. Weitere Reglertypen, Kühlung, Warmwasser sowie Fachhandwerker-
 und Schutzparameter bleiben schreibgeschützt. `info.writeProfiles` zeigt konfigurationsseitige
 Freigaben, `info.writeStatus` und `info.lastWriteError` die Ergebnisse.
