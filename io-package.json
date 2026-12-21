@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "wolf-local",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "titleLang": {
       "en": "Wolf ISM7i Local",
       "de": "Wolf ISM7i Local"
@@ -76,7 +76,13 @@
     "pushAutoRetry": false,
     "priorityBatchLimit": 12,
     "enableWrite": false,
-    "directHeatingWriteAddress": ""
+    "directHeatingWriteAddress": "",
+    "enableMixerWrite": false,
+    "mixerHeatingWriteAddress": "",
+    "enableDirectCurve": false,
+    "directCurveMaxFlow": 0,
+    "enableMixerCurve": false,
+    "mixerCurveMaxFlow": 0
   },
   "instanceObjects": [
     {

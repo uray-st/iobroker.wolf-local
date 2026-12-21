@@ -59,3 +59,57 @@ test('never retries a write on timeout or mismatched readback',async()=>{
     assert.deepEqual(c.writes,[5]);
   }
 });
+
+const extraPoints=W.CATALOG.filter(d=>d.command!==W.COMMAND).map(d=>({
+  id:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,
+  kind:'number',telegrams:[d.number],signed:true,scale:0.1,offset:0
+}));
+const allPoints=[point,...extraPoints];
+const fullCfg={...cfg,enableMixerWrite:true,mixerHeatingWriteAddress:'0x80',
+  enableDirectCurve:true,directCurveMaxFlow:40,enableMixerCurve:true,mixerCurveMaxFlow:40};
+function curveClient({missing=false,oldFlow=35,fail=false,control=1}={}){
+  const c={writes:[],polls:0,async discover(){return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}];},
+    async poll(bs,cb){
+      this.polls++;const pts=bs.flatMap(b=>b.points);
+      const values=pts.map(p=>[p.id,p.id==='check.control'?control:p.id==='check.mode'?9:p.telegrams[0]===10107?25:
+        p.telegrams[0]===10110?15:p.telegrams[0]===10111?-12:p.telegrams[0]===10108?
+          (this.writes.length?this.writes[0][2]/10:oldFlow):this.writes.length?0.5:0]);
+      const goodIds=new Set(pts.filter(p=>!missing||p.telegrams[0]!==10107).map(p=>p.id));
+      await cb(values);return {goodIds};
+    },
+    async writeParameter(...args){this.writes.push(args);if(fail)throw Error('timeout');}};
+  return c;
+}
+test('only original command remains active with old config; new curves opt in individually',()=>{
+  let p=W.profiles(allPoints,cfg);assert.deepEqual([...p.active.keys()],[W.COMMAND]);
+  p=W.profiles(allPoints,fullCfg);assert.equal(p.active.size,10);
+  assert.equal(W.profiles(allPoints,{...fullCfg,directCurveMaxFlow:0}).active.has('control.directCurveFlow'),false);
+  assert.equal(W.profiles(allPoints.filter(p=>p.parameterId!==340012),fullCfg).active.has('control.directCurveFlow'),false);
+});
+test('new wire requests restrict addresses, telegram types and signed range',()=>{
+  assert.match(P.parameterRequest(2,'0x80',10111,65416),/ba="0x80" in="10111" dl="0x88" dh="0xFF"/);
+  assert.throws(()=>P.parameterRequest(2,'0x85',10108,350));
+  assert.throws(()=>P.parameterRequest(2,'0x80',10100,1));
+  assert.throws(()=>P.parameterRequest(2,'0x80',10108,351));
+  assert.equal(P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x80" in="10111" st="OK"/></tbres>',2,'0x80',10111),true);
+  assert.throws(()=>P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x30" in="10111" st="OK"/></tbres>',2,'0x80',10111));
+});
+test('curve write confirms all four readbacks, cap and maximum one-degree change',async()=>{
+  const def=W.profiles(allPoints,fullCfg).active.get('control.directCurveFlow');
+  const c=curveClient(),published=[];
+  assert.deepEqual(await W.executeProfile(c,def,36,()=>true,rows=>published.push(...rows)),{old:35,actual:36,changed:true});
+  assert.deepEqual(c.writes,[['0x30',10108,360]]);assert.equal(published.length,4);
+  for(const [opts,target] of [[{},37],[{oldFlow:40},41],[{missing:true},36],[{control:2},36]]){
+    const c=curveClient(opts);await assert.rejects(W.executeProfile(c,def,target,()=>true,()=>{}));
+    assert.deepEqual(c.writes,[]);
+  }
+});
+test('mixer correction matches its own bus and is never resent on timeout',async()=>{
+  const def=W.profiles(allPoints,fullCfg).active.get('control.mixerHeatingCorrection');
+  const c=curveClient();
+  await W.executeProfile(c,def,0.5,()=>true,()=>{});
+  assert.deepEqual(c.writes,[['0x80',10165,5]]);
+  const fail=curveClient({fail:true});
+  await assert.rejects(W.executeProfile(fail,def,0.5,()=>true,()=>{}),{uncertain:true});
+  assert.equal(fail.writes.length,1);
+});

@@ -7,13 +7,16 @@ const path=require('node:path');
 const EventEmitter=require('node:events');
 const M=require('../lib/mapping');
 const P=require('../lib/protocol');
-function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,overrides={}}={}){
+function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,writeTest=false,overrides={}}={}){
   const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
+  const W=require('../lib/write-control');
+  if(writeTest)points.push(...W.CATALOG.map(d=>({id:d.command===W.COMMAND?W.READ_ID:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:true,scale:0.1})));
   const clients=[];
   class Adapter extends EventEmitter{
-    constructor(){super();this.config=config;this.states=new Map();this.objects=new Map();this.log={info(){},warn(){},error(m){throw Error(m);}};}
+    constructor(){super();this.config=config;this.namespace='wolf-local.0';this.stateSubscriptions=[];this.states=new Map();this.objects=new Map();this.log={info(){},warn(){},error(m){throw Error(m);}};}
     async setStateAsync(id,v){this.states.set(id,v);}
+    async subscribeStatesAsync(id){this.stateSubscriptions.push(id);}
     async extendObjectAsync(id,obj){this.objects.set(id,obj);}
     async setObjectNotExistsAsync(id,obj){this.objects.set(id,obj);}
     sendTo(from,command,response,callback){callback({from,command,response});}
@@ -28,9 +31,13 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
     }
     async ensureKeepAlive(){}
     async poll(batches,publish){this.polled=true;this.lastBatch=batches;
-      const pts=batches.flatMap(b=>b.points);const goodIds=new Set(pts.filter(p=>p.id.endsWith('.power')).map(p=>p.id)),badIds=pts.filter(p=>!goodIds.has(p.id)).map(p=>p.id);
+      const pts=batches.flatMap(b=>b.points);
+      if(writeTest){const values=pts.map(p=>[p.id,p.id==='check.control'?1:p.id==='check.mode'?9:p.telegrams[0]===10165?(this.correction||0):p.telegrams[0]===10107?25:p.telegrams[0]===10110?15:p.telegrams[0]===10111?-12:p.telegrams[0]===10108?(this.flow||35):2]);const goodIds=new Set(pts.map(p=>p.id));await publish(values);return {good:pts.length,bad:0,goodIds,badIds:[]};}
+      const goodIds=new Set(pts.filter(p=>p.id.endsWith('.power')).map(p=>p.id)),badIds=pts.filter(p=>!goodIds.has(p.id)).map(p=>p.id);
       await publish(pts.map(p=>[p.id,goodIds.has(p.id)?2:undefined]));return {good:goodIds.size,bad:badIds.length,goodIds,badIds};}
-    async discover(){if(failDiscovery){this.closed=true;throw Error('timeout');}return [{bus:'0x8',deviceId:'0x1'}];}
+    async writeCorrection(v){this.correction=v/10;this.commands=(this.commands||0)+1;}
+    async writeParameter(bus,number,raw){this.flow=raw/10;this.commands=(this.commands||0)+1;}
+    async discover(){if(writeTest)return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}];if(failDiscovery){this.closed=true;throw Error('timeout');}return [{bus:'0x8',deviceId:'0x1'}];}
     async subscribe(points,interval){this.subscribed=points;this.interval=interval;if(refusePush)throw Error('refused');this.subscriptions.set('1',{});return 1;}
     close(){this.closed=true;this.subscriptions.clear();this.onClose();}
   }
@@ -245,4 +252,27 @@ test('startup log and network errors keep the configured endpoint private', asyn
     a.safeError(Object.assign(Error('connect ECONNREFUSED [2001:db8::1]:9092'), {address: '2001:db8::1'})),
     'connect ECONNREFUSED [ISM7i]'
   );
+});
+
+test('new Adapter command routing preserves direct command and queues one curve write at a time',async()=>{
+  const {a,clients}=setup({writeTest:true,overrides:{enableWrite:true,directHeatingWriteAddress:'0x30',enableDirectCurve:true,directCurveMaxFlow:40}});
+  await a.ready();
+  assert.equal(a.states.get('info.writeStatus'),'ready');
+  assert.equal(a.objects.get('control.directCurveFlow').common.write,true);
+  assert.equal(a.objects.get('control.directCurveFlow').common.max,40);
+  assert.equal(a.objects.get('control.mixerCurveFlow').common.write,false);
+  assert.equal(a.objects.get('DHK_BM-2_0x35.Sollwertkorrektur').common.write,false);
+  assert.equal(clients[0].subscribed,undefined);
+  await a.acceptWrite('wolf-local.0.control.directHeatingCorrection',{ack:false,val:0.5,ts:Date.now()});
+  await a.acceptWrite('wolf-local.0.control.directCurveFlow',{ack:false,val:36,ts:Date.now()});
+  await a.drainWrite();
+  assert.equal(clients[0].commands,1);
+  assert.equal(a.states.get('DHK_BM-2_0x35.Sollwertkorrektur'),0.5);
+  assert.equal(a.states.get('control.directHeatingCorrection'),null);
+  await a.acceptWrite('wolf-local.0.control.directCurveFlow',{ack:false,val:36,ts:Date.now()});
+  await a.drainWrite();
+  assert.equal(clients[0].commands,2);
+  assert.equal(a.states.get('info.writeStatus'),'confirmed');
+  assert.equal(a.states.get('info.lastWriteCommand'),'control.directCurveFlow');
+  assert.equal(a.states.get('control.directCurveFlow'),null);
 });

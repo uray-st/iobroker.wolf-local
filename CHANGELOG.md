@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 – experimental alpha
+- Add separate opt-in profiles for mixer circuit 1 setpoint correction and four heating curve parameters per circuit.
+- Curve writes require all four live readings, confirmed installation maximum, valid geometry, at most 1 °C change and complete readback.
+- Keep original direct correction command and read-only measurement IDs. Add per-command eligibility diagnostics.
+- Direct correction confirmed on CHA-10 with 0.1.0; new profiles only tested with simulated responses. Previously unavailable curve reads block writes.
+
 ## 0.1.0 – experimental alpha
 - Optional single-parameter direct heating correction, disabled by default.
 - Validate operating conditions, value and exact profile; serialize writes with reads, verify readback, never resend automatically.
