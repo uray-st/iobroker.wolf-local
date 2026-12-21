@@ -26,7 +26,13 @@ assert rows[340016]['status']=='implemented-profile'
 assert rows[340017]['status']=='expert-blocked'
 assert rows[340018]['status']=='read-only'
 assert rows[340019]['status']=='candidate-review-required'
-assert rows[340020]['status']=='unknown-expert-level'
+assert rows[340020]['status']=='expert-blocked'
+assert rows[340020]['expertFlagSource']=='default'
+assert rows[340020]['expertOnly']=='true'
+assert rows[340021]['expertFlagSource']=='mixed'
+assert len(rows[340016]['potentialWireAliases'])==5
+assert report['wireAliasGroups']==1
+assert all(not row['newWriteAuthorized'] for row in rows.values())
 assert rows[340021]['status']=='expert-blocked'
 assert report['counts']['template-missing']==5
 print('Write catalog audit fixture OK')
@@ -40,3 +46,21 @@ assert row['status']=='timetable-format-unverified'
 assert row['timetable']=={'DayOfWeek':'1','HeatprogNumber':'2','ProgramType':'0','HzkInstance':'0'}
 assert row['implementedCommand'] is None
 print('Timetable audit fixture OK')
+
+# An existing explicit allowlist entry is not silently removed by the corrected expert default.
+devs[340000] = ET.fromstring('<DeviceTemplate DTID="340000" Name="DHK"><ParameterReference PTID="340012"/></DeviceTemplate>')
+devs[220000] = ET.fromstring('<DeviceTemplate DTID="220000" Name="BM-2"><ParameterReference PTID="220021"/></DeviceTemplate>')
+for i in [340012,220021]:
+    params[i]=ET.fromstring(f'<NumericParameterDescriptor PTID="{i}"><Name>test</Name><ReadOnlyConditionId>False</ReadOnlyConditionId><RemoveConditionId>C_test</RemoveConditionId></NumericParameterDescriptor>')
+    convs[i]=ET.fromstring(f'<NumericConverter16Template CTID="{i}"><Type>SS10</Type><TelegramNr>10107</TelegramNr></NumericConverter16Template>')
+report=wa.audit(devs,params,convs,wa.known_profiles())
+rows={r['parameterId']:r for r in report['parameters'] if 'parameterId' in r}
+assert rows[340012]['status']=='implemented-profile'
+assert rows[340012]['expertOnly']=='true'
+assert rows[220021]['status']=='expert-blocked'
+assert rows[220021]['reviewTopic']
+assert rows[220021]['unresolvedConditions']=={'removeCondition':'C_test'}
+assert rows[220021]['potentialWireAliases'][0]['parameterId']==340012
+assert report['wireAliasGroups']==1
+assert 'NO NEW WRITE PERMISSION' in wa.summary(report)
+print('Expert default and cross-template alias fixture OK')

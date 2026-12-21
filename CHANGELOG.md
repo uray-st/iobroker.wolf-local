@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11 – experimental alpha
+- Correct expert-only default in offline audit, retain 34 established profiles, report reference wire aliases, unresolved conditions and offline comfort shortlist. No additional write commands.
+- Add Fachmann tab and locked read-only diagnostics. No verified separate WOLF installer authentication is known; normal gateway login and configured write opt-in cannot authorize new installer profiles. No installer passwords collected.
+
 ## 0.1.10 – experimental alpha
 - Record 22 hardware-confirmed profiles including both heating schedule selectors on 0.1.9.
 - Add BM-2 one-time hot water and circulation schedule selection, only for exact CHA/BM-2 mappings with live presence=1 and BM-2 source=0, verified before and after the write. Simulation-tested only. No temperature or protective settings.

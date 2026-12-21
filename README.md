@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.10 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.11 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.10)
+## Experimental writable parameters (0.1.11)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -178,6 +178,19 @@ day/program/type/circuit metadata. This is diagnostic information, not
 decoded switching times. Individual timetable slots cannot yet be read
 or written by this adapter; no guessed telegrams are sent.
 
+### Installer (Fachmann) authentication
+
+Additional installer write access is locked. The known ISM7 direct login only
+authenticates the gateway password; no separate device-verified WOLF installer
+login has been established. The Fachmann Admin tab and read-only
+`info.expertAccess=false` / `info.expertAccessStatus` report this limitation.
+No installer password is collected or compared with a built-in value. A future
+implementation must verify the manufacturer's authentication on the device and
+bind the authorization to the live session. It must still enforce exact per-profile
+conditions, topology, value limits and readback. The existing 34 explicit
+profiles and read-only measurement states remain unchanged; some of those
+established profiles are marked expert by the vendor XML.
+
 ### Offline write-candidate audit
 
 For the six reference templates (ISM, CHA, BM-2, MM, direct and mixer 1),
@@ -189,7 +202,13 @@ python3 tools/audit-write-catalog.py /path/to/local/xml-templates > write-catalo
 ```
 
 The report never sends requests to a heater and does not change any mapping or
-write permission. An XML candidate is not an enabled command. Unsupported
+write permission. An XML candidate is not an enabled command. Since
+[ParameterReference.cs](https://github.com/zivillian/ism7mqtt/blob/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/ISM7/Xml/ParameterReference.cs)
+defaults omitted ExpertOnly to true, the audit now marks those references
+accordingly. It flags potential aliases sharing a reference write bus and info
+number, reports unresolved conditions and provides a compact `--summary`
+view with a manual comfort shortlist. Alias detection is advisory, not a proof
+of equivalence. Unsupported
 multiword/time slots, unknown or ambiguous variants, conditional/unknown
 read-only status, expert settings, additional device families, and
 protective parameters require separate verification and are not automatically
@@ -200,15 +219,15 @@ enabled. No vendor tables or credentials are bundled.
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.10
-iobroker url "$PWD/iobroker.wolf-local-0.1.10.tgz"
+npm pack iobroker.wolf-local@0.1.11
+iobroker url "$PWD/iobroker.wolf-local-0.1.11.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.10.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.11.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

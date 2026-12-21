@@ -74,7 +74,7 @@ test('Admin tabs expose every saved setting once and keep the connection check o
   const config=require('../admin/jsonConfig.json');
   const {native}=require('../io-package.json');
   assert.equal(config.type,'tabs');
-  assert.deepEqual(Object.keys(config.items),['_connection','_advanced','_control']);
+  assert.deepEqual(Object.keys(config.items),['_connection','_advanced','_control','_expert']);
   const tabs=Object.values(config.items);
   assert.ok(tabs.every(tab=>tab.type==='panel'));
   const fields=tabs.flatMap(tab=>Object.keys(tab.items));
@@ -301,4 +301,19 @@ test('automatic addresses gate commands and are invalidated on reconnect',async(
   assert.match(a.states.get('info.lastWriteError'),/Busadresszuordnung/);
   assert.equal(clients[1].commands,undefined);
   assert.equal(status().enabled,false);
+});
+
+test('expert access is never granted by saved configuration or a normal ISM7 login',async()=>{
+  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true,expertPassword:'unused-test-value',expertAccess:true}});
+  await a.ready();
+  assert.equal(a.states.get('info.expertAccess'),false);
+  assert.match(a.states.get('info.expertAccessStatus'),/^unsupported/);
+  assert.equal(a.objects.get('info.expertAccess').common.write,false);
+  assert.match(requestConnectionTest(a).result,/Fachmann-Anmeldung: gesperrt/);
+  await a.acceptWrite('wolf-local.0.control.expertRoomInfluenceFactor',{ack:false,val:2,ts:Date.now()});
+  await a.drainWrite();
+  assert.equal(clients[0].commands,undefined);
+  assert.equal(a.objects.get('control.directCurveFlow').common.write,true);
+  await a.resetConnection();
+  assert.equal(a.states.get('info.expertAccess'),false);
 });
