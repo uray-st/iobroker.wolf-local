@@ -1,0 +1,412 @@
+'use strict';
+const fs=require('node:fs');
+const utils=require('@iobroker/adapter-core');
+const Client=require('./lib/client');
+const protocol=require('./lib/protocol');
+const M=require('./lib/mapping');
+const {Scan}=require('./lib/scan');
+const {Priority,Freshness,intervals}=require('./lib/priority');
+
+const diagnostics=[
+  ['mode','string','Betriebsmodus','text','initializing'],
+  ['configuredPoints','number','Konfigurierte Lesepunkte','value',0],
+  ['validPoints','number','Gültige Lesepunkte (letzter Pull)','value',0],
+  ['unavailablePoints','number','Nicht verfügbare Lesepunkte (letzter Pull)','value',0],
+  ['unavailableList','string','Nicht verfügbare Lesepunkte als JSON','json','[]'],
+  ['lastPoll','number','Letzte vollständige Abfrage','value.time',0],
+  ['pushActive','boolean','Push-Abonnements aktiv','indicator',false],
+  ['pushBundles','number','Abonnierte Telegrammbündel','value',0],
+  ['pushUpdates','number','Empfangene gültige Push-Nachrichten','value',0],
+  ['lastPush','number','Letzte gültige Push-Nachricht','value.time',0],
+  ['pushStatus','string','Push-Status','text','initializing'],
+  ['discoveryStatus','string','Status der Geräteerkennung','text','initializing'],
+  ['deviceCount','number','Erkannte Busgeräte','value',0],
+  ['devices','string','Erkannte Busgeräte und bestehende Parametergruppen (JSON)','json','[]'],
+  ['scanStatus','string','Status der Zusatzparameterprüfung','text','disabled'],
+  ['scanCandidates','number','Neue Kandidaten','value',0],
+  ['scanChecked','number','Geprüfte Kandidaten','value',0],
+  ['scanFound','number','Lesbare zusätzliche Kandidaten','value',0],
+  ['scanUnavailable','number','Kandidaten ohne gültigen Wert','value',0],
+  ['scanInconclusive','number','Kandidaten mit abgebrochener Prüfung','value',0],
+  ['scanRemaining','number','Noch ungeprüfte Kandidaten','value',0],
+  ['scanMatched','number','Bestehende Parameter im Katalog gefunden','value',0],
+  ['scanRenamed','number','Bestehende Namen beibehalten','value',0],
+  ['connectionStatus','string','Verbindungsphase','text','initializing'],
+  ['connectionAttempts','number','Verbindungsversuche seit Start','value',0],
+  ['disconnects','number','Verbindungsverluste seit Start','value',0],
+  ['reconnections','number','Erfolgreiche Wiederverbindungen seit Start','value',0],
+  ['consecutiveFailures','number','Aufeinanderfolgende Fehler','value',0],
+  ['nextRetry','number','Nächster Wiederverbindungsversuch','value.time',0],
+  ['lastDisconnect','number','Letzter Verbindungsverlust','value.time',0],
+  ['pollDurationMs','number','Dauer der letzten vollständigen Abfrage (ms)','value',0],
+  ['pollIntervalActualMs','number','Abstand vollständiger Abfragen (ms)','value',0],
+  ['pollMode','string','Abfragestrategie','text','full'],
+  ['priorityBatchLimit','number','Maximale Telegramme pro Prioritätsbündel','value',0],
+  ['lastBatch','number','Letztes erfolgreich beantwortetes Lesebündel','value.time',0],
+  ['lastBatchDurationMs','number','Dauer des letzten Lesebündels (ms)','value',0],
+  ['freshPoints','number','Messwerte jünger als 2 Zielintervalle','value',0],
+  ['stalePoints','number','Ältere Messwerte','value',0],
+  ['unknownPoints','number','Noch kein gültiger Messwert seit Start','value',0],
+  ['freshnessUpdated','number','Zeitpunkt der Altersstatistik','value.time',0],
+  ['pointFreshness','string','Messwertalter und Zielintervall je Parameter (JSON)','json','[]'],
+  ['pushRetryAt','number','Frühester neuer Push-Versuch','value.time',0],
+  ['pushFailures','number','Push-Fehler seit Start','value',0],
+  ['lastError','string','Letzter Verbindungsfehler','text','']
+];
+class WolfLocal extends utils.Adapter {
+  constructor(options={}){
+    super({...options,name:'wolf-local'});
+    this.on('ready',()=>this.ready());
+    this.on('unload',cb=>{
+      this.stopping=true;clearTimeout(this.timer);clearTimeout(this.pushTimer);clearTimeout(this.freshnessTimer);
+      this.pushQueue?.clear();this.client?.close();
+      Promise.allSettled([this.setStateAsync('info.connection',false,true),this.setStateAsync('info.pushActive',false,true)]).finally(cb);
+    });
+  }
+  async info(id,value){if(!this.stopping)await this.setStateAsync('info.'+id,value,true);}
+  async ready(){
+    try{
+      await this.info('connection',false);
+      if(this.config.useMapping===false){
+        this.points=M.validate(protocol.points(this.config.points).map(p=>({...p,kind:'number',telegrams:[p.number]})));
+      }else{
+        const file=this.config.mappingPath||'/opt/iobroker/iobroker-data/wolf-local/mapping.json';
+        try{this.points=M.validate(JSON.parse(fs.readFileSync(file,'utf8')).points);}
+        catch(e){
+          if(e.code!=='ENOENT'||this.config.discoverDevices===false)throw e;
+          // New installs can discover physical devices before a mapping exists.
+          // Do not guess parameter IDs or erase former states.
+          this.points=[];this.inventoryOnly=true;
+        }
+      }
+      if(!this.config.password)throw Error('ISM7-Passwort fehlt');
+      if(!this.config.host||!Number.isInteger(this.config.port)||this.config.port<1||this.config.port>65535)throw Error('Ungültige Verbindungseinstellungen');
+      if(typeof this.config.fingerprint!=='string'||!/^[a-f0-9]{64}$/i.test(this.config.fingerprint.replace(/:/g,'')))throw Error('Bestätigter SHA-256 Server-Fingerabdruck fehlt');
+      this.interval=Math.min(300,Math.max(30,Number(this.config.interval)||60))*1000;
+      this.retryInitial=Math.min(120,Math.max(10,Number(this.config.reconnectInitial)||10))*1000;
+      this.retryMax=Math.max(this.retryInitial,Math.min(900,Math.max(60,Number(this.config.reconnectMax)||300))*1000);
+      this.attemptCount=0;this.disconnectCount=0;this.reconnectCount=0;this.failCount=0;this.wasHealthy=false;this.everHealthy=false;this.previousPoll=0;
+      this.pushInterval=Math.round(Math.min(60,Math.max(10,Number(this.config.pushInterval)||15)));
+      this.scanEnabled=this.config.autoScan===true&&this.config.useMapping!==false&&this.config.discoverDevices!==false;
+      this.priorityEnabled=this.config.priorityEnabled===true&&!this.inventoryOnly&&!this.scanEnabled;
+      this.targets=this.priorityEnabled?intervals(this.points,this.config):new Map(this.points.map(p=>[p.id,this.interval+180000]));
+      this.freshness=new Freshness(this.points,this.targets);
+      this.batchPause=Math.min(10,Math.max(1,Number(this.config.batchPause)||1))*1000;
+      if (this.priorityEnabled) {
+        this.priority = new Priority(this.points, this.targets, Date.now(), this.config.priorityBatchLimit ?? 12);
+        this.coverage = new Set();
+        this.coverageStart = Date.now();
+      }
+      this.pushBaseDisabled=this.inventoryOnly||this.scanEnabled||this.priorityEnabled||this.config.enablePush===false;
+      this.pushDisabled=this.pushBaseDisabled;this.pushFailureCount=0;this.pushRetryAt=0;
+      this.discoveryAttempted=this.config.discoverDevices===false;
+      this.pushQueue=new Map();this.pushCount=0;this.lastPushTime=0;
+      this.batches=M.makeBatches(this.points);
+      const channels=new Set();const defs=this.points.flatMap(M.stateDefs);const stateIds=new Set();
+      for(const d of defs){if(stateIds.has(d.id))throw Error(`Doppelte State-ID: ${d.id}`);stateIds.add(d.id);}
+      for(const d of defs){
+        const parts=d.id.split('.');
+        for(let i=1;i<parts.length;i++){
+          const ch=parts.slice(0,i).join('.');
+          if(stateIds.has(ch))throw Error(`State/Kanal-Konflikt: ${ch}`);
+          if(!channels.has(ch)){await this.setObjectNotExistsAsync(ch,{type:'channel',common:{name:parts[i-1]},native:{}});channels.add(ch);}
+        }
+      }
+      for(const p of this.points)for(const d of M.stateDefs(p)){
+        const common={name:d.name,type:d.type,role:d.type==='number'?'value':'text',read:true,write:false};
+        if(d.unit)common.unit=d.unit;
+        await this.extendObjectAsync(d.id,{type:'state',common,native:{bus:p.bus,parameterId:p.parameterId,telegrams:p.telegrams,converter:p.kind,scale:p.scale}});
+      }
+      for(const [id,type,name,role,initial] of diagnostics){
+        await this.extendObjectAsync('info.'+id,{type:'state',common:{type,name,role,read:true,write:false},native:{}});
+        await this.info(id,initial);
+      }
+      await this.info('mode',this.inventoryOnly?'inventory-only':'reading');
+      await this.info('discoveryStatus',this.discoveryAttempted?'disabled':'pending');
+      await this.info('pushStatus',this.scanEnabled?'disabled: scan mode':this.priorityEnabled?'disabled: priority mode':this.inventoryOnly?'disabled: no mapping':this.pushDisabled?'disabled':'pending');
+      await this.info('pollMode',this.priorityEnabled?'priority':this.inventoryOnly?'inventory-only':'full');
+      await this.info('priorityBatchLimit', this.priority?.maxBatchSize ?? 0);
+      await this.info('scanStatus',this.scanEnabled?'pending':'disabled');
+      await this.info('configuredPoints',this.points.length);
+      this.log.info(`${this.points.length} Lesepunkte, ${this.batches.length} Telegrammbündel; Pull ${this.interval/1000}s, Push ${this.pushDisabled?'aus':this.pushInterval+'s'}`);
+      if (this.priorityEnabled) this.log.info('Prioritätsmodus: maximal ' + this.priority.maxBatchSize + ' Telegramme pro Bündel');
+      if(this.config.priorityEnabled===true&&this.scanEnabled)this.log.info('Prioritätsmodus pausiert solange Zusatzparameterprüfung aktiv ist');
+      await this.refreshFreshness();this.scheduleFreshness();
+      if(!this.stopping)await this.cycle();
+    }catch(e){this.log.error(`Konfiguration/Start fehlgeschlagen: ${e.message}`);}
+  }
+  schedule(ms,idle=false){if(!this.stopping)this.timer=setTimeout(()=>idle?this.idle():this.cycle(),ms);}
+  async publish(values){
+    for(const [id,v] of values){if(this.stopping)return;if(v!==undefined&&v!==null){await this.setStateAsync(id,v,true);this.freshness?.received(id);}}
+  }
+  scheduleFreshness(){
+    if(this.stopping)return;
+    this.freshnessTimer=setTimeout(async()=>{
+      try{await this.refreshFreshness();}catch(e){this.log.warn('Messwertalter: '+e.message);}
+      finally{this.scheduleFreshness();}
+    },15000);
+    this.freshnessTimer.unref?.();
+  }
+  async refreshFreshness(){
+    if(!this.freshness||this.stopping)return;
+    if(this.freshnessFlush){await this.freshnessFlush;return;}
+    const now=Date.now(),s=this.freshness.snapshot(now);
+    this.freshnessFlush=(async()=>{
+      await this.info('freshPoints',s.fresh);await this.info('stalePoints',s.stale);
+      await this.info('unknownPoints',s.unknown);await this.info('pointFreshness',JSON.stringify(s.details));
+      await this.info('freshnessUpdated',now);
+    })();
+    try{await this.freshnessFlush;}finally{this.freshnessFlush=null;}
+  }
+  queuePush(values){
+    if(this.stopping||this.pushDisabled||this.fullPoll)return;
+    for(const [id,v] of values)this.pushQueue.set(id,v);
+    this.pushCount++;this.lastPushTime=Date.now();
+    // Bound the queue by state ID; process sequentially, not one write chain per packet.
+    if(!this.pushTimer&&!this.pushFlush)this.pushTimer=setTimeout(()=>{this.pushTimer=null;this.flushPush();},100);
+  }
+  flushPush(){
+    if(this.pushFlush)return this.pushFlush;
+    clearTimeout(this.pushTimer);this.pushTimer=null;
+    this.pushFlush=(async()=>{
+      try{
+        while(this.pushQueue.size&&!this.stopping){
+          const values=[...this.pushQueue];this.pushQueue.clear();
+          const count=this.pushCount,last=this.lastPushTime;
+          await this.publish(values);await this.info('pushUpdates',count);await this.info('lastPush',last);
+        }
+      }catch(e){this.log.warn('Push-State-Update: '+e.message);}
+    })().finally(()=>{
+      this.pushFlush=null;
+      if(this.pushQueue.size&&!this.stopping&&!this.pushTimer)this.pushTimer=setTimeout(()=>{this.pushTimer=null;this.flushPush();},100);
+    });
+    return this.pushFlush;
+  }
+  async resetConnection(){
+    const c=this.client;this.client=null;c?.close();
+    this.pushQueue.clear();
+    await this.info('connection',false);await this.info('pushActive',false);await this.info('pushBundles',0);
+  }
+  async openClient(){
+    this.attemptCount++;await this.info('connectionAttempts',this.attemptCount);
+    await this.info('connectionStatus','connecting');await this.info('nextRetry',0);
+    this.log.info('Verbindungsversuch '+this.attemptCount+' zu '+this.config.host+':'+this.config.port);
+    const c=new Client(this.config,()=>{
+      if(!this.stopping&&this.client===c){
+        this.pushQueue.clear();
+        this.info('connection',false).catch(()=>{});
+        this.info('pushActive',false).catch(()=>{});
+        this.info('pushBundles',0).catch(()=>{});
+        if(c.subscriptions.size&&!this.pushDisabled){
+          this.markPushFallback('Verbindung verloren').catch(()=>{});
+        }
+      }
+    },values=>{if(this.client===c)this.queuePush(values);},this.log);
+    this.client=c;await c.connect();
+  }
+  async discover(){
+    if(this.discoveryAttempted)return;
+    this.discoveryAttempted=true;
+    try{
+      const devices=await this.client.discover();this.detectedDevices=devices;
+      const enriched=devices.map(d=>{
+        const points=this.points.filter(p=>parseInt(p.bus,16)===parseInt(d.bus,16));
+        return {...d,mappedGroups:[...new Set(points.map(p=>p.id.split('.')[0]))],mappedPoints:points.length};
+      });
+      // Inventory is informational: unknown firmware/config combinations never replace
+      // the proven mapping or remove states automatically.
+      await this.info('devices',JSON.stringify(enriched));await this.info('deviceCount',enriched.length);
+      await this.info('discoveryStatus',enriched.length?'ok':'empty');
+      if(!enriched.length&&this.scanEnabled)this.discoveryAttempted=false;
+      this.log.info(`Geräteerkennung: ${enriched.length} Busgeräte`);
+    }catch(e){
+      await this.info('discoveryStatus','fallback: '+e.message);
+      this.log.warn('Geräteerkennung nicht verfügbar; bisheriges Mapping bleibt erhalten: '+e.message);
+      if(this.scanEnabled)this.discoveryAttempted=false;
+      if(this.client.closed||this.client.socket?.destroyed)throw e;
+    }
+  }
+  async scanStats(){
+    if(!this.scan)return;
+    const s=this.scan.stats();
+    for(const [name,value] of Object.entries({scanCandidates:s.total,scanChecked:s.checked,scanFound:s.found,scanUnavailable:s.unavailable,scanInconclusive:s.inconclusive,scanRemaining:s.remaining,scanMatched:s.matched,scanRenamed:s.renamed}))await this.info(name,value);
+  }
+  async runScan(){
+    if(!this.scanEnabled||this.scanPaused||this.stopping)return;
+    if(!this.detectedDevices?.length){await this.info('scanStatus','waiting: device discovery');return;}
+    if(!this.scan){
+      try{
+        const dir='/opt/iobroker/iobroker-data/wolf-local';
+        const catalog=JSON.parse(fs.readFileSync(this.config.catalogPath||dir+'/catalog.json','utf8'));
+        this.scan=new Scan(catalog,this.detectedDevices,this.points,dir+'/scan-progress.json',dir+'/mapping-proposed.json',this.config.mappingPath||dir+'/mapping.json');
+        this.scan.save();await this.scanStats();
+      }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+e.message);this.log.warn('Parameterprüfung: '+e.message);return;}
+    }
+    const batch=this.scan.next(5);
+    if(!batch){await this.info('scanStatus',this.scan.stats().inconclusive?'complete: review proposal; inconclusive remain':'complete: review proposal');return;}
+    await this.info('scanStatus','checking '+batch.bus+' ('+batch.points.length+')');
+    let result;
+    try{
+      // One small read-only bundle per cycle, after the previously configured points.
+      result=await this.client.poll([batch],async()=>{});
+    }catch(e){
+      try{this.scan.record(batch,null);await this.scanStats();}catch(saveError){this.scanPaused=true;this.log.warn('Scan-Zwischenstand: '+saveError.message);}
+      await this.info('scanStatus','waiting: reconnect');
+      this.log.warn('Zusatzparameterprüfung unterbrochen; Fortsetzung nach erfolgreichem Pull: '+e.message);
+      throw e;
+    }
+    try{
+      this.scan.record(batch,result);await this.scanStats();
+      const s=this.scan.stats();
+      await this.info('scanStatus',s.remaining?'running':s.inconclusive?'complete: review proposal; inconclusive remain':'complete: review proposal');
+      this.log.info('Parameterscan: '+s.checked+'/'+s.total+' geprüft, '+s.found+' lesbar, '+s.remaining+' noch zu prüfen');
+    }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+e.message);this.log.warn('Scan-Zwischenstand: '+e.message);}
+  }
+  async markPushFallback(reason){
+    if(this.pushBaseDisabled||this.pushDisabled)return;
+    this.pushDisabled=true;this.pushFailureCount++;
+    this.pushRetryAt=this.config.pushAutoRetry===true&&this.pushFailureCount<3?Date.now()+600000:0;
+    await this.info('pushFailures',this.pushFailureCount);await this.info('pushRetryAt',this.pushRetryAt);
+    await this.info('pushStatus','fallback: '+reason);
+    this.log.warn('Push: '+reason+(this.pushRetryAt?'; neuer Versuch nach frühestens 10 min und erfolgreichem Pull':'; Pull bis zum Adapter-Neustart'));
+  }
+  async activatePush(goodIds){
+    if(this.pushBaseDisabled||this.client.subscriptions.size)return;
+    if(this.pushDisabled){
+      if(!this.pushRetryAt||Date.now()<this.pushRetryAt||this.pushFailureCount>=3)return;
+      this.pushDisabled=false;this.pushRetryAt=0;
+      await this.info('pushRetryAt',0);this.log.info('Erneuter Push-Abonnementversuch');
+    }
+    // Subscribe only to points already proven readable, no writes or speculative telegrams.
+    const points=this.points.filter(p=>goodIds.has(p.id));
+    if(!points.length)return;
+    try{
+      const count=await this.client.subscribe(points,this.pushInterval);
+      this.client.subscribedAt=Date.now();
+      await this.info('pushBundles',count);await this.info('pushActive',true);await this.info('pushStatus','subscribed');
+      this.log.info(`Push: ${count} Bündel abonniert; Pull-Kontrollabfrage bleibt aktiv`);
+    }catch(e){
+      await this.markPushFallback(e.message);
+      // Close even if subscription rejection did not close the socket: discard partial subscriptions.
+      await this.resetConnection();throw e;
+    }
+  }
+  async idle(){
+    if(this.stopping)return;
+    const c=this.client;
+    if(!c||c.closed)return this.failure(Error('Verbindung geschlossen'));
+    if(Date.now()>=this.nextPollAt)return this.cycle();
+    try{
+      if(c.subscribedAt&&Date.now()-Math.max(c.lastPush,c.subscribedAt)>Math.max(90000,4*this.pushInterval*1000)){
+        await this.markPushFallback('keine Push-Werte');
+        return this.failure(Error('Keine Push-Werte empfangen'));
+      }
+      await c.ensureKeepAlive();
+      this.schedule(Math.max(0,Math.min(15000,this.nextPollAt-Date.now())),true);
+    }catch(e){await this.failure(e);}
+  }
+  async healthy(){
+    if(!this.wasHealthy&&this.everHealthy){
+      this.reconnectCount++;await this.info('reconnections',this.reconnectCount);
+      this.log.info('Wiederverbindung erfolgreich');
+    }
+    this.wasHealthy=true;this.everHealthy=true;this.failCount=0;
+    await this.info('consecutiveFailures',0);await this.info('nextRetry',0);
+    await this.info('connectionStatus','connected');await this.info('connection',true);await this.info('lastError','');
+  }
+  async failure(e){
+    if(this.client?.subscriptions.size&&!this.pushDisabled){
+      await this.markPushFallback(e.message).catch(()=>{});
+    }
+    if(this.stopping)return;
+    if(this.wasHealthy){this.wasHealthy=false;this.disconnectCount++;await this.info('disconnects',this.disconnectCount);await this.info('lastDisconnect',Date.now());}
+    await this.resetConnection().catch(()=>{});
+    if(this.stopping)return;
+    this.failCount++;await this.info('consecutiveFailures',this.failCount);
+    await this.info('lastError',e.message).catch(()=>{});
+    await this.refreshFreshness().catch(()=>{});
+    if(e.permanent){await this.info('connectionStatus','blocked');await this.info('nextRetry',0);this.log.error(e.message);return;}
+    const delay=Math.min(this.retryMax,Math.max(/pending/.test(e.message)?60000:0,this.retryInitial*[1,2,3,6,12,30][Math.min(5,this.failCount-1)]));
+    await this.info('connectionStatus','retry_wait');await this.info('nextRetry',Date.now()+delay);
+    this.log.warn(e.message+'; nächster Verbindungsversuch in '+delay/1000+' s');
+    this.schedule(delay);
+  }
+  async priorityCycle(){
+    const now=Date.now(),batch=this.priority.next(now);
+    if(!batch){
+      await this.client.ensureKeepAlive();
+      this.nextPollAt=Date.now()+Math.max(this.batchPause,this.priority.wait());
+      this.schedule(Math.min(15000,this.nextPollAt-Date.now()),true);return;
+    }
+    await this.info('connectionStatus','polling');
+    this.log.debug?.('Prioritätsbündel '+batch.bus+': '+batch.entries.length+' Telegramme, '+batch.points.length+' Parameter');
+    const started=Date.now();let result;
+    try{result=await this.client.poll([batch],values=>this.publish(values));}
+    catch(e){this.priority.defer(batch);throw e;}
+    if(this.stopping)return;
+    const finished=Date.now();
+    this.priority.complete(batch,finished);
+    this.freshness.result(batch.points,result.goodIds);
+    for(const p of batch.points)this.coverage.add(p.id);
+    await this.info('lastBatch',finished);await this.info('lastBatchDurationMs',finished-started);
+    const status=this.freshness.snapshot(finished);
+    await this.info('validPoints',status.valid);await this.info('unavailablePoints',status.unavailable.length);
+    await this.info('unavailableList',JSON.stringify(status.unavailable));
+    if(this.coverage.size===this.points.length){
+      await this.info('lastPoll',finished);await this.info('pollDurationMs',finished-this.coverageStart);
+      await this.info('pollIntervalActualMs',this.previousPoll?finished-this.previousPoll:0);
+      this.previousPoll=finished;this.coverageStart=finished;this.coverage.clear();
+      this.log.info('Prioritätsabfrage: alle Parameter seit letzter Runde geprüft; '+status.valid+'/'+this.points.length+' zuletzt gültig');
+    }
+    await this.healthy();await this.refreshFreshness();
+    await this.discover();
+    this.nextPollAt=Date.now()+Math.max(this.batchPause,this.priority.wait());
+    this.schedule(Math.max(0,Math.min(15000,this.nextPollAt-Date.now())),true);
+  }
+  async cycle(){
+    if(this.stopping)return;
+    try{
+      // Finish queued push writes before the next full snapshot; ignore push during the pull.
+      this.fullPoll=true;await this.flushPush();
+      if(this.stopping)return;
+      if(!this.client||this.client.closed){
+        await this.info('pushActive',false);await this.info('pushBundles',0);
+        await this.openClient();
+      }
+      if(this.inventoryOnly){
+        // No parameter requests are sent until the user supplies a valid mapping.
+        await this.discover();
+        await this.runScan();
+        await this.healthy();
+        this.nextPollAt=Date.now()+this.interval;
+        this.schedule(Math.min(15000,this.interval),true);
+        return;
+      }
+      if(this.priorityEnabled){await this.priorityCycle();return;}
+      const started=Date.now();
+      await this.info('connectionStatus','polling');
+      const result=await this.client.poll(this.batches,values=>this.publish(values));
+      if(this.stopping)return;
+      await this.info('validPoints',result.good);await this.info('unavailablePoints',result.bad);
+      await this.info('unavailableList',JSON.stringify(result.badIds));
+      const finished=Date.now(),duration=finished-started;
+      this.freshness.result(this.points,result.goodIds);
+      // A full-pull interval is a pause plus the observed pull duration.
+      for(const p of this.points)this.targets.set(p.id,this.interval+duration);
+      await this.refreshFreshness();
+      await this.info('lastPoll',finished);await this.info('pollDurationMs',duration);
+      await this.info('pollIntervalActualMs',this.previousPoll?finished-this.previousPoll:0);this.previousPoll=finished;
+      await this.healthy();
+      this.log.info('Pull: '+result.good+'/'+this.points.length+' gültig in '+(duration/1000).toFixed(1)+' s');
+      if(!result.good)this.log.warn('Keine gültigen Lesewerte erhalten');
+      this.fullPoll=false;
+      await this.discover();
+      await this.runScan();
+      await this.activatePush(result.goodIds);
+      this.nextPollAt=Date.now()+this.interval;
+      this.schedule(Math.min(15000,this.interval),true);
+    }catch(e){await this.failure(e);}
+    finally{this.fullPoll=false;}
+  }
+}
+if(require.main===module)new WolfLocal();else module.exports=options=>new WolfLocal(options);

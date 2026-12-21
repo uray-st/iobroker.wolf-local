@@ -1,0 +1,35 @@
+{
+  "name": "iobroker.wolf-local",
+  "version": "0.0.8",
+  "description": "Wolf ISM7i Local – read-only native WOLF ISM7 adapter (experimental)",
+  "main": "main.js",
+  "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@iobroker/adapter-core": "^3.2.3"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "main.js",
+    "lib",
+    "admin",
+    "io-package.json",
+    "README.md",
+    "test",
+    "tools/generate.py",
+    "LICENSE",
+    "tools/cert-setup.py",
+    "tools/cert-probe.js",
+    "test/cert_setup_test.py",
+    "tools/build-catalog.py",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "tools/import-proposal.js",
+    "tools/find-ism7.js",
+    "docs/DE.md"
+  ]
+}

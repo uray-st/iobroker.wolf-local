@@ -1,0 +1,98 @@
+{
+  "common": {
+    "name": "wolf-local",
+    "version": "0.0.8",
+    "titleLang": {
+      "en": "Wolf ISM7i Local",
+      "de": "Wolf ISM7i Local"
+    },
+    "desc": {
+      "en": "Experimental read-only ISM7 connection",
+      "de": "Experimenteller lokaler Leseadapter für ISM7"
+    },
+    "authors": [
+      "wolf-local contributors"
+    ],
+    "license": "GPL-3.0-only",
+    "platform": "Javascript/Node.js",
+    "mode": "daemon",
+    "enabled": false,
+    "type": "climate-control",
+    "connectionType": "local",
+    "dataSource": "poll",
+    "adminUI": {
+      "config": "json"
+    },
+    "dependencies": [
+      {
+        "js-controller": ">=5.0.19"
+      }
+    ],
+    "globalDependencies": [
+      {
+        "admin": ">=6.0.0"
+      }
+    ],
+    "icon": "wolf-local.png"
+  },
+  "encryptedNative": [
+    "password",
+    "pfxPassphrase"
+  ],
+  "protectedNative": [
+    "password",
+    "pfxPassphrase"
+  ],
+  "native": {
+    "host": "",
+    "port": 9092,
+    "password": "",
+    "fingerprint": "",
+    "pfxPath": "/opt/iobroker/iobroker-data/wolf-local/client.pfx",
+    "pfxPassphrase": "",
+    "interval": 60,
+    "points": "[{\"id\":\"raw.BM-2_0x35.Info_10179\",\"bus\":\"0x35\",\"number\":10179}]",
+    "useMapping": true,
+    "mappingPath": "/opt/iobroker/iobroker-data/wolf-local/mapping.json",
+    "enablePush": true,
+    "pushInterval": 15,
+    "discoverDevices": true,
+    "autoScan": false,
+    "catalogPath": "/opt/iobroker/iobroker-data/wolf-local/catalog.json",
+    "connectTimeout": 30,
+    "responseTimeout": 25,
+    "reconnectInitial": 10,
+    "reconnectMax": 300,
+    "priorityEnabled": false,
+    "fastInterval": 15,
+    "normalInterval": 60,
+    "slowInterval": 300,
+    "priorityOverrides": "{}",
+    "batchPause": 1,
+    "pushAutoRetry": false,
+    "priorityBatchLimit": 12
+  },
+  "instanceObjects": [
+    {
+      "_id": "info",
+      "type": "channel",
+      "common": {
+        "name": "Information"
+      },
+      "native": {}
+    },
+    {
+      "_id": "info.connection",
+      "type": "state",
+      "common": {
+        "name": "ISM7 verbunden",
+        "type": "boolean",
+        "role": "indicator.connected",
+        "read": true,
+        "write": false,
+        "def": false
+      },
+      "native": {}
+    }
+  ]
+}

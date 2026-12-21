@@ -1,0 +1,187 @@
+# Wolf ISM7i Local — ioBroker.wolf-local 0.0.8 (Alpha)
+
+An experimental read-only ioBroker adapter for local WOLF ISM7 communication,
+implemented in Node.js. See the [German setup guide](docs/DE.md) for a
+short installation and verification checklist.
+
+Tested on a WOLF CHA-10 with ISM7i, BM-2 and MM. The first complete real-world
+run of 0.0.8 reported 458 valid points out of 466 configured points, using
+priority mode with a 12-telegram bundle limit. Update intervals remain targets
+and depend on the response time of the installed devices.
+
+## Features
+- Same state IDs, scaling and mapping as 0.0.2. The mapping is not rewritten or deleted. Credentials, certificate, existing state history settings and other instances are unchanged by this update.
+- Native system configuration request (type 2/3) using the existing authenticated TLS session's login SID. Reports bus addresses, device IDs, software revisions and configuration codes under `info.devices` (JSON), `info.deviceCount`, `info.discoveryStatus`. Matches existing mapped groups by bus address only. The inventory does **not** yet infer all installed parameter templates/conditions; the existing mapping.json remains required for parameter values (or use manual points). If the mapping file is missing on a fresh install and discovery is enabled, the adapter starts in inventory-only mode, sends no parameter pulls, and reports `info.mode=inventory-only`. Once a valid mapping is provided, restart the instance. No new speculative telegrams or automatic state deletion.
+- Initial serial read of all configured points, then serial push subscriptions for proven readable points, max 20 distinct telegrams in each bundle. Default requested push interval 15 seconds (configurable 10–60); actual timing is firmware-dependent. Push and pull responses are dispatched by their bundle ID; incomplete multiword push messages do not overwrite counters. A full pull is still performed at the configured 30–300-second interval (60 s by default), for reconciliation and points without complete push messages.
+- If discovery is unsupported, the previous mapping remains. If the device refuses push, times out, disconnects, or stops providing valid push values, subscriptions are discarded and the adapter falls back to pull until restarted (or a bounded, opt-in retry). No automatic retries of failed credentials or fingerprints. Only one TLS connection is used.
+- Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
+- Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages.
+
+## Installation and verification
+
+1. Build the package with `npm pack --ignore-scripts` in this source directory.
+2. On the ioBroker host, install the resulting tarball using
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.0.8.tgz`.
+3. Configure the ISM7 address, the authorized PFX, the independently confirmed
+   server fingerprint and the ISM7 credentials. Load an existing compatible
+   mapping or use inventory-only mode first. See the certificate section below.
+4. Start the instance. Check `info.connection`, `info.validPoints`,
+   `info.lastPoll` and `info.lastError`. In priority mode also check
+   `info.priorityBatchLimit` and `info.pointFreshness`.
+
+For an upgrade, keep the previous package and capture the existing instance
+configuration, mapping and certificate as part of the backup. Stop the instance
+before installing the new package. If needed, reinstall the previous tarball
+and restore its adapter configuration before restarting the same instance.
+
+## Experimental candidate scan
+
+The tested physical topology is CHA at 0x8 (WRS 0x29), BM-2 at 0x35 (WRS 0x20), MM at 0x51 (WRS 0x14). Logical ISM, direct and mixed-circuit templates use the verified profile's addresses. Other physical topologies are rejected for this scanner until their selection rules are verified.
+
+Compile the catalog offline from the local XML files with `python3 tools/build-catalog.py TEMPLATE_DIR OUTPUT.json`. Configure the resulting file as the local catalog path. No proprietary XML tables are included in the package.
+
+Enable `autoScan` in Admin (Zusatzparameter prüfen) to scan. The supplied update preserves the current settings; enable device discovery and autoScan after confirming normal readings. Push is deliberately paused for the duration of scan mode. Each completed ordinary full pull is followed by at most one read-only bundle of up to five new distinct telegrams and five candidate points. Matching old identities and definitions are not probed redundantly. In inventory-only mode, each cycle instead tests one small candidate bundle, without any preexisting parameter map. Multiword values are never split. The existing map is not modified. No writes or heating commands are sent. A transport failure marks attempted candidates inconclusive and resumes scanning after the next successful full pull. Not-yet-tested candidates take priority; inconclusive candidates are retried up to three total attempts, persisted across process restarts. Other unavailable candidates are recorded as having no valid value in that scan, not as permanently unsupported.
+
+Inspect `info.scanStatus`, `scanMatched`, `scanRenamed`, `scanCandidates`, `scanChecked`, `scanFound`, `scanUnavailable`, `scanInconclusive`, `scanRemaining`. Persistent progress is stored in scan-progress.json; mapping-proposed.json retains all existing points and appends only verified-readable additional candidates. Existing state IDs take precedence over names in the catalog; additional IDs that collide with those states/channels are given a separate suffix. No proposal is activated automatically. If the catalog or active map changes, the scanner pauses rather than silently discarding previous results. Review the proposal and disable autoScan before any separate activation. A scan of several hundred candidates can take multiple hours. Previously configured readings continue during the scan.
+
+## Certificate setup (for new installations)
+
+The adapter package contains **no** client certificate, private key or user credentials. Obtain a legitimately authorized client PKCS#12 file independently (e.g. from the manufacturer). Redistribution rights and availability of manufacturer-approved client credentials remain unresolved; the tool never downloads one.
+
+On Linux with Python 3, OpenSSL 3 and Node.js 20+:
+
+```bash
+umask 077
+mkdir -p "$HOME/wolf-local"
+python3 /opt/iobroker/node_modules/iobroker.wolf-local/tools/cert-setup.py import \
+  "$HOME/wolf-local/client.pfx" "$HOME/wolf-local/client-modern.pfx"
+```
+
+The interactive tool asks for the original PFX password (can be empty) and a new password of at least 12 characters. It converts the imported file using local legacy compatibility and re-exports with AES-256-CBC, SHA-256 MAC and 200,000 iterations. The original is unchanged, and an existing destination is never overwritten. The decrypted PEM is not written to a filesystem file; an anonymous Linux memory file and a password pipe are used. Passwords are not placed on the command line. The adapter's own TLS validation remains unchanged.
+
+For an optional local TLS fingerprint inspection (stop other ISM7 clients first):
+
+```bash
+python3 /opt/iobroker/node_modules/iobroker.wolf-local/tools/cert-setup.py probe \
+  192.168.1.103 "$HOME/wolf-local/client-modern.pfx"
+```
+
+The probe accepts private IPv4 LAN addresses only, checks the observed certificate name and dates, and prints its SHA-256 fingerprint. It does not send the ISM7 application password or set a trusted pin. Independently confirm the fingerprint on the trusted LAN before configuring it in Admin. A fingerprint observed on first contact alone cannot authenticate an unknown server. Only one ISM7 connection is allowed.
+
+For a **new install only**, copy the output with permissions restricted to the ioBroker account, using a distinct destination and verifying that it does not exist first:
+
+```bash
+sudo install -d -m 750 -o iobroker -g iobroker /opt/iobroker/iobroker-data/wolf-local
+sudo test ! -e /opt/iobroker/iobroker-data/wolf-local/client.pfx && \
+  sudo install -m 600 -o iobroker -g iobroker "$HOME/wolf-local/client-modern.pfx" \
+  /opt/iobroker/iobroker-data/wolf-local/client.pfx
+```
+
+Enter the chosen PFX passphrase, confirmed server fingerprint, device IP and local ISM7 password in Admin. The helper is currently a terminal assistant, not a fully integrated graphical import. Existing installations must keep their working certificate and settings.
+
+## Protocol provenance and security
+GPL-3.0-only implementation based on protocol and converter semantics of zivillian/ism7mqtt (https://github.com/zivillian/ism7mqtt), including its public ISM7/Protocol classes (InfoRead, SystemconfigReq, SystemconfigResp, LoginResp, PayloadType) and Ism7Client subscription logic. No upstream proprietary binaries, XML tables, credentials or certificate are packaged. Previous mapping generator is included unchanged. The system configuration parsing and push logic use bounded XML frames and match known message fields. TLS compatibility and manually pinned server certificate identity remain exactly as in 0.0.2; do not expose port 9092 to the internet.
+
+## Verification and limitations
+
+Local checks use Node.js, Python and OpenSSL test fixtures. The 0.0.8 bundle
+limit was verified in a complete read on one CHA-10 installation.
+The overnight trial of the equivalent limit on 0.0.7 recorded 7,101 read
+responses and five timeouts over approximately 10 hours 40 minutes. There
+was no controlled overnight 20-telegram comparison. Other device topologies
+need separate verification. The scanner supports the tested CHA/BM-2/MM
+profile. The user reviews and activates the generated mapping separately.
+
+## Recovery and logging (0.0.6)
+- TLS and response timeouts default to 30 and 25 seconds. Configurable ranges are in Admin; push subscription timeout is at least 60 seconds.
+- Default reconnect delays: 10, 20, 30, 60, 120, 300 seconds, capped at reconnectMax; a pending login waits at least 60 seconds. Actual time also includes the duration of a connection attempt. Definitive login refusals and certificate pin failures still block retries.
+- After a full successful poll the failure streak resets. Diagnostics: connectionStatus, connectionAttempts, disconnects, reconnections, consecutiveFailures, nextRetry, lastDisconnect, pollDurationMs, pollIntervalActualMs. Counters are since process start. The polling interval remains a delay after a cycle, not a hard update frequency.
+- Logs show attempts, authenticated TLS, successful login, pull duration, recovery and scan progress. Debug shows message types and response timings only, not XML content or credentials. Existing good state values are retained when a response contains no valid value; inspect unavailableList and connection/lastPoll to assess freshness. No automatic state writes to heating hardware.
+- The auto-scan adds only to a separate proposal, never the active mapping. A persistent catalog or mapping mismatch pauses scan and requires review. Push fallback stays in pull-only mode until restart unless the experimental 0.0.7 retry option is enabled.
+
+
+## Experimental priority polling
+When autoScan is enabled it takes precedence over priority polling.
+With priorityEnabled true and autoScan false, one read-only bundle at a time
+is scheduled, using the oldest due deadline first and shorter intervals as
+a tie-breaker. Each successful or explicitly unavailable result schedules
+the next attempt after its target interval. A transport failure defers the
+failed bundle for at least 15 seconds (or its target interval), without
+discarding measured values. Requests are serial, by default at most 12 unique telegrams
+on one bus, with at least one second between bundles. Shared telegrams are
+decoded for every fully covered point without rereading them; multiword
+values are never split. The target intervals are not guarantees.
+
+Admin config: priorityEnabled (off by default), fastInterval 15 s,
+normalInterval 60 s, slowInterval 300 s, batchPause 1 s.
+As of 0.0.8 the priority mode bundle limit is configurable (3–20 telegrams, default
+12). The effective limit is available under `info.priorityBatchLimit`. Other
+read modes keep their existing limits. The fast and normal
+defaults use exact known state names from the tested CHA/BM2/MM setup.
+Unclassified entries, including new ones, default to the slow interval.
+Review other important local points before opting in. Individual overrides
+are JSON, with exact mapping base IDs (without wolf-local.0 or .value/.text),
+for example:
+
+```json
+{"CHA_0x8.Ruecklauftemperatur":30,"CHA_0x8.Verbrauch_aktueller_Tag":60}
+```
+
+Unknown override IDs and invalid intervals prevent startup rather than silently
+misconfiguring the schedule. The old full-pull mode remains the default.
+Priority mode and push are mutually exclusive in this release.
+
+Freshness diagnostics: info.freshPoints, stalePoints, unknownPoints,
+freshnessUpdated and pointFreshness (JSON per base mapping ID, lastValid Unix
+ms, ageMs, targetMs, state, outcome). Stale means more than twice the target;
+unknown means no valid result since process start. Last explicitly unavailable
+result is reported separately from age; retained values remain in existing
+states. The freshness snapshot is updated about every 15 seconds even during
+reconnect backoff. It is not a hardware timestamp and does not diagnose
+sensor validity beyond the read protocol. Full-pull target age is estimated
+from the configured pause plus measured pull duration (initial estimate
+adds 180 seconds until the first full pull). In priority mode lastBatch and
+lastBatchDurationMs report each completed bundle; lastPoll and pollDurationMs
+refer to coverage of all configured points since the preceding coverage,
+not a simultaneous hardware snapshot. validPoints/unavailablePoints in
+priority mode refer to the latest seen result per parameter.
+
+Experimental push retry: pushAutoRetry (off by default) permits another
+subscription only after a successful full pull, at least ten minutes after
+a failure. Maximum three push failures per runtime, then remain in pull mode.
+No parallel TLS connections and no retries for rejected credentials.
+
+## Offline scan review and optional import
+After the scan is complete, using the default data folder:
+
+```bash
+cd /opt/iobroker
+sudo -u iobroker node /opt/iobroker/node_modules/iobroker.wolf-local/tools/import-proposal.js
+sudo -u iobroker node /opt/iobroker/node_modules/iobroker.wolf-local/tools/import-proposal.js /opt/iobroker/iobroker-data/wolf-local --write
+```
+
+The first command is read-only. Depending on file permissions, use the same
+ioBroker account for preview. The tool validates the catalog/profile digest,
+completed scan progress and exact proposed mapping. It excludes exhausted
+inconclusive and unavailable candidates, keeps every existing point,
+and creates a separate mapping-reviewed.json exclusively and atomically.
+Existing files are never overwritten. There is NO automatic activation.
+Review the output, disable autoScan, then select mapping-reviewed.json in
+Admin and restart the instance. Return to mapping.json to roll back.
+Existing history and state IDs remain unchanged. The original scan files
+are preserved and must not be blindly reused with a different baseline.
+
+## Local IP discovery (terminal helper)
+Stop all ISM7 clients before scanning. Explicitly choose a private /24 in
+your own network. This bounded TCP port check uses at most four concurrent
+connections, does not send an application password and is not an identity
+check. It never changes adapter settings:
+
+```bash
+node /opt/iobroker/node_modules/iobroker.wolf-local/tools/find-ism7.js 192.168.1.0/24
+```
+
+Confirm the device and certificate with the existing fingerprint tool before
+configuring a new IP. There is no graphical automatic discovery yet; wider
+networks are not scanned automatically. Public publishing remains pending
+permission/licensing review, especially local vendor templates and certificates.
