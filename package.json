@@ -1,6 +1,6 @@
 {
   "name": "iobroker.wolf-local",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Wolf ISM7i Local – native WOLF ISM7 adapter (experimental, optional limited write)",
   "main": "main.js",
   "license": "GPL-3.0-only",
