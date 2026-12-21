@@ -35,6 +35,12 @@ def make(config,devs,params,convs):
             if pid in used:pid=base+f'.{i}'
             if pid in used:raise ValueError(f'Duplicate state {pid}')
             item={'id':pid,'name':name,'parameterId':i,'bus':bus,'unit':unit,'kind':'number','telegrams':[]}
+            # Preserve explicit write address information when the imported
+            # configuration has it. Do not invent a write address for other devices.
+            write_bus = d.get('WriteBusAddress')
+            if isinstance(write_bus, str) and re.fullmatch(r'0x[0-9a-fA-F]{1,2}',write_bus):
+                item['writeBusAddress'] = '0x'+format(int(write_bus,16),'X')
+
             try:
                 service=child(c,'ServiceReadNumber') or child(c,'ServiceReadNr')
                 if service:item['service']=int(service)

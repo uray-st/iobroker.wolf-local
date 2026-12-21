@@ -255,12 +255,12 @@ test('startup log and network errors keep the configured endpoint private', asyn
 });
 
 test('new Adapter command routing preserves direct command and queues one curve write at a time',async()=>{
-  const {a,clients}=setup({writeTest:true,overrides:{enableWrite:true,directHeatingWriteAddress:'0x30',enableDirectCurve:true,directCurveMaxFlow:40}});
+  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true,directCurveMaxFlow:40}});
   await a.ready();
   assert.equal(a.states.get('info.writeStatus'),'ready');
   assert.equal(a.objects.get('control.directCurveFlow').common.write,true);
   assert.equal(a.objects.get('control.directCurveFlow').common.max,40);
-  assert.equal(a.objects.get('control.mixerCurveFlow').common.write,false);
+  assert.equal(a.objects.get('control.mixerCurveFlow').common.write,true);
   assert.equal(a.objects.get('DHK_BM-2_0x35.Sollwertkorrektur').common.write,false);
   assert.equal(clients[0].subscribed,undefined);
   await a.acceptWrite('wolf-local.0.control.directHeatingCorrection',{ack:false,val:0.5,ts:Date.now()});

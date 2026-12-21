@@ -10,7 +10,7 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 - Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
 - Für die Dateiauswahl eine Admin-Version mit Webkomponenten in JSON-Config
-  (ab `@iobroker/json-config` 10.1.14).
+  (ab `@iobroker/json-config` 10.1.24).
 - Ein autorisiertes PKCS#12-Clientzertifikat samt privatem Schlüssel.
   Laut [ISM7-Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md)
   erwartet das Modul ein von „LuCon Root CA (direct)“ signiertes Zertifikat.
@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.1` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.2` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.1.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.2.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,7 +91,7 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.1
+## Experimentelle Steuerung in 0.1.2
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. Alle neuen
@@ -107,19 +107,26 @@ realen Anlage erprobt, sondern nur mit simulierten Antworten.
 | Vorlauftemperatur Heizkurve | control.directCurveFlow | control.mixerCurveFlow |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-011)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-012)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
-Im Tab Steuerung einzeln freigeben. Direkter Heizkreis: verifizierter Bus
-0x35/0x30. Mischerkreis 1: zusätzlicher Schalter und bestätigte logische
-Adresse 0x85/0x80; das physische Mischermodul 0x51 darf nicht als
-Schreibadresse eingesetzt werden. Heizkurven benötigen getrennte Freigaben
-und eine für die konkrete Anlage bestätigte maximale Vorlauftemperatur
-(0 = gesperrt). Alle vier Werte werden vor dem Schreiben gelesen und
-geprüft, höchstens 1 °C pro Auftrag, anschließend werden erneut alle vier
-Werte gelesen. Keine automatische Wiederholung. Bei unbestätigtem Ergebnis
-am BM-2 nachsehen.
+Im Tab Steuerung gibt es nur noch **Alle unterstützten Schreibparameter
+zentral freigeben**. Nach dem Update einmal bewusst aktivieren; die alte
+Freigabe wird aus Sicherheitsgründen nicht automatisch auf neue Parameter
+ausgedehnt. Bekannte Zuordnungen sind direkter Heizkreis 0x35/0x30 und
+logischer Mischerkreis 1 0x85/0x80. Das physische MM 0x51 ist nicht die
+Schreibadresse. Abweichende explizite Zuordnungen blockieren den jeweiligen
+Schreibzugriff; es werden keine beliebigen Adressen geraten.
+
+Alle vier Heizkurvenwerte werden vor dem Schreiben gelesen und geprüft,
+höchstens 1 °C pro Auftrag, anschließend werden erneut alle vier Werte
+gelesen. Ohne bestätigte Obergrenze ist die aktuell gelesene
+Heizkurven-Vorlauftemperatur die Obergrenze; Erhöhungen darüber werden
+abgewiesen. Unter Erweitert kann optional eine für die konkrete Anlage
+bestätigte Obergrenze eingetragen werden (0 = aktuelle gelesene Temperatur).
+Das ist keine weitere Freigabe. Keine automatische Wiederholung.
+Bei unbestätigtem Ergebnis am BM-2 nachsehen.
 
 Die Heizkurven waren beim bisherigen Scan der Referenzanlage nicht lesbar;
 in diesem Fall werden Schreibaufträge abgewiesen. Herstellerbedingungen
