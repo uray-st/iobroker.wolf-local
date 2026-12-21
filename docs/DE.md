@@ -10,7 +10,7 @@ waren dort 458 von 466 konfigurierten Punkten lesbar.
 - Eine laufende ioBroker-Installation mit Node.js 22 ab 22.19 oder Node.js 24. Empfohlen ist Node.js 24.
 - Die lokale Adresse des ISM7i und die Zugangsdaten für das Modul.
 - Für die Dateiauswahl eine Admin-Version mit Webkomponenten in JSON-Config
-  (ab `@iobroker/json-config` 10.1.34).
+  (ab `@iobroker/json-config` 10.1.24).
 - Ein autorisiertes PKCS#12-Clientzertifikat samt privatem Schlüssel.
   Laut [ISM7-Protokollbeschreibung](https://github.com/zivillian/ism7mqtt/blob/master/PROTOCOL.md)
   erwartet das Modul ein von „LuCon Root CA (direct)“ signiertes Zertifikat.
@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.3` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.4` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.3.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.4.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,11 +91,12 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.3
+## Experimentelle Steuerung in 0.1.4
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
-wurde auch die Sockeltemperatur direkt (34 → 33 → 34 °C) bestätigt.
+wurden alle fünf ursprünglichen Schreibprofile des direkten Heizkreises
+inklusive Rückstellung bestätigt.
 Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 
 | Parameter | Schreibobjekt direkt | Schreibobjekt Mischerkreis 1 |
@@ -113,7 +114,7 @@ Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-013)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-014)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -134,7 +135,13 @@ bestätigte Obergrenze eingetragen werden (0 = aktuelle gelesene Temperatur).
 Das ist keine weitere Freigabe. Keine automatische Wiederholung.
 Bei unbestätigtem Ergebnis am BM-2 nachsehen.
 
-Bei einem nicht lesbaren Wert wird der Schreibauftrag abgewiesen.
+Bei einem nicht lesbaren Pflichtwert wird der Schreibauftrag abgewiesen.
+Beim Mischerkreis ist ein nicht verfügbarer Reglertyp gemäß PTID 360050
+zulässig, wenn zwei vollständige Live-Abfragen eine eindeutig zugeordnete
+TO-Antwort für dieses Telegramm liefern. Alle Pflichtwerte und die
+Betriebsart müssen lesbar sein; Verbindungsfehler, andere Fehlerantworten
+oder fehlende Zuordnung werden nicht akzeptiert. Diese Ausnahme ist noch
+nicht praktisch schreibgetestet.
 Die Tagtemperatur erfordert zusätzlich den aktuell gelesenen Reglertyp 3. Herstellerbedingungen
 C_3175/C_3204/C_3094/C_3099 sind nicht ausgewertet. Nur am BM-2 selbst
 verfügbare Parameter freigeben. Keine Änderung von Sicherheitseinstellungen
