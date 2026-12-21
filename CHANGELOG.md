@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.10 – experimental alpha
+- Record 22 hardware-confirmed profiles including both heating schedule selectors on 0.1.9.
+- Add BM-2 one-time hot water and circulation schedule selection, only for exact CHA/BM-2 mappings with live presence=1 and BM-2 source=0, verified before and after the write. Simulation-tested only. No temperature or protective settings.
+- Extend offline audit with unverified timetable converter status and day/program/circuit metadata. Individual time slots are not implemented upstream; no speculative reads or writes.
+
 ## 0.1.9 – experimental alpha
 - Add eight exact profiles for combined and cooling-only operating programs, cooling schedule selection and cooling room influence on the two known circuits. Require live effective circuit type 9024 before and after the write; reject heating-only/unknown or mismatched type. Simulation-tested only.
 - Add read-only XML write-candidate audit for the six reference templates; explicitly distinguish implemented profiles from blocked or unverified candidates. No arbitrary writes, new device types, installer settings, cooling curves or hot-water controls.

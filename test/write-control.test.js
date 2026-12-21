@@ -306,3 +306,52 @@ test('cooling write with changing circuit type during readback is uncertain, not
   await assert.rejects(W.executeProfile(c,def,2,()=>true,()=>{}),{uncertain:true});
   assert.equal(c.writes.length,1);
 });
+
+const waterPresence={id:'CHA_0x8.Warmwasser_vorhanden',parameterId:270062,bus:'0x8',kind:'number',telegrams:[12435],signed:false,scale:1,offset:0};
+const waterSource={id:'BM-2_0x35.Direktes_Warmwasser_gesteuert_von',parameterId:220138,bus:'0x35',kind:'bit',telegrams:[10923],bit:8,on:1,options:{0:'BM-2',1:'SmartHome'}};
+const waterTargets=W.CATALOG.filter(d=>d.water).map(d=>({id:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:false,scale:1,offset:0,options:d.options}));
+const waterMapped=[...waterTargets,waterPresence,waterSource];
+function waterClient({presence=1,source=0,old=1,actual=2,missing='',fail=false,afterPresence=presence,afterSource=source,devices=[{bus:'0x8',deviceId:'0x29'},{bus:'0x35',deviceId:'0x20'}]}={}){
+  return {writes:[],async discover(){return devices;},
+    async poll(bs,cb){
+      const ps=bs.flatMap(b=>b.points),rows=ps.flatMap(p=>{
+        const v=p.parameterId===270062?(this.writes.length?afterPresence:presence):p.parameterId===220138?(this.writes.length?afterSource:source):this.writes.length?actual:old;
+        return require('../lib/mapping').states(p,v);
+      });
+      await cb(rows);return {goodIds:new Set(ps.filter(p=>p.id!==missing).map(p=>p.id))};
+    },
+    async writeParameter(...x){this.writes.push(x);if(fail)throw Error('timeout');}};
+}
+test('warm water profiles require exact target, CHA presence and BM control-source mappings',()=>{
+  const active=W.profiles(waterMapped,cfg).active;
+  assert.equal(active.size,2);
+  assert.equal(W.profiles(waterMapped,{}).active.size,0);
+  for(const p of [waterPresence,waterSource])assert.equal(W.profiles(waterMapped.filter(x=>x!==p),cfg).active.size,0);
+  for(const [id,patch] of [[270062,{signed:true}],[270062,{bus:'0x9'}],[270062,{telegrams:[12436]}],[220138,{bit:9}],[220138,{on:0}],[220138,{options:{0:'SmartHome',1:'BM-2'}}]]){
+    assert.equal(W.profiles(waterMapped.map(p=>p.parameterId===id?{...p,...patch}:p),cfg).active.size,0);
+  }
+  for(const [number,target] of [[10117,1],[10157,2]]){
+    assert.match(P.parameterRequest(2,'0x30',number,target),/<iwr /);
+    assert.throws(()=>P.parameterRequest(2,'0x85',number,target));
+    assert.throws(()=>P.parameterRequest(2,'0x30',number,4));
+  }
+  assert.throws(()=>P.parameterRequest(2,'0x30',12435,1));
+  assert.throws(()=>P.parameterRequest(2,'0x30',10923,0));
+});
+test('warm water functions require fresh CHA presence and BM control before and after each write',async()=>{
+  for(const [command,old,target,number] of [['bmHotWaterOnce',0,1,10117],['bmCirculationSchedule',1,2,10157]]){
+    const def=W.profiles(waterMapped,cfg).active.get('control.'+command);
+    const c=waterClient({old,actual:target}),pub=[];
+    assert.deepEqual(await W.executeProfile(c,def,target,()=>true,rows=>pub.push(...rows)),{old,actual:target,changed:true});
+    assert.deepEqual(c.writes,[['0x30',number,target]]);
+    assert.equal(pub[0][1],target);
+    for(const opts of [{presence:0},{presence:2},{source:1},{missing:waterPresence.id},{missing:waterSource.id},{devices:[{bus:'0x35',deviceId:'0x20'}]},{devices:[{bus:'0x8',deviceId:'0x29'},{bus:'0x8',deviceId:'0x29'},{bus:'0x35',deviceId:'0x20'}]}]){
+      const x=waterClient({old,actual:target,...opts});await assert.rejects(W.executeProfile(x,def,target,()=>true,()=>{}));assert.deepEqual(x.writes,[]);
+    }
+    const expired=waterClient({old,actual:target});await assert.rejects(W.executeProfile(expired,def,target,()=>false,()=>{}));assert.deepEqual(expired.writes,[]);
+    const noop=waterClient({old:target});assert.equal((await W.executeProfile(noop,def,target,()=>true,()=>{})).changed,false);assert.deepEqual(noop.writes,[]);
+    for(const opts of [{afterPresence:0},{afterSource:1},{actual:old},{fail:true}]){
+      const x=waterClient({old,actual:target,...opts});await assert.rejects(W.executeProfile(x,def,target,()=>true,()=>{}),{uncertain:true});assert.equal(x.writes.length,1);
+    }
+  }
+});

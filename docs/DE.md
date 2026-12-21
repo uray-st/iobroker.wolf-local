@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.9` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.10` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.9.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.10.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,13 +91,13 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.9
+## Experimentelle Steuerung in 0.1.10
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
 wurden alle fünf ursprünglichen Schreibprofile des direkten Heizkreises
 inklusive Rückstellung bestätigt.
-Mit 0.1.7 wurden 20 von 22 Profilen in beiden Heizkreisen an der Referenzanlage durch Schreiben, Rücklesen und Rückstellen bestätigt. Die Tagtemperatur wurde dort wegen des Reglertyps bzw. nicht lesbarer Sicherheitsabfrage abgelehnt. Die beiden Zeitprogramm-Auswahlen in 0.1.8 und acht Kreisart-spezifischen Profile in 0.1.9 sind bisher nur in automatisierten Simulationen geprüft. Sämtliche Schreibzugriffe bleiben experimentell.
+Mit 0.1.7 wurden 20 von 22 Profilen in beiden Heizkreisen an der Referenzanlage durch Schreiben, Rücklesen und Rückstellen bestätigt. Die Tagtemperatur wurde dort wegen des Reglertyps bzw. nicht lesbarer Sicherheitsabfrage abgelehnt. Die beiden Heizzeitprogramm-Auswahlen wurden anschließend mit 0.1.9 ebenfalls praktisch bestätigt. Die acht Kreisart-spezifischen Profile und zwei neuen Warmwasserprofile sind bisher nur in Simulationen geprüft. Sämtliche Schreibzugriffe bleiben experimentell.
 
 | Parameter | Schreibobjekt direkt | Schreibobjekt Mischerkreis 1 |
 |---|---|---|
@@ -119,7 +119,7 @@ Mit 0.1.7 wurden 20 von 22 Profilen in beiden Heizkreisen an der Referenzanlage 
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-019)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-0110)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -173,7 +173,7 @@ oder fehlende Zuordnung werden nicht akzeptiert. Dieser Schreibpfad wurde in 0.1
 Die Tagtemperatur erfordert zusätzlich den aktuell gelesenen Reglertyp 3. Herstellerbedingungen
 C_3175/C_3204/C_3094/C_3099/C_3180/C_3216 sind nicht ausgewertet. Nur am BM-2 selbst
 verfügbare Parameter freigeben. Keine Änderung von Sicherheitseinstellungen
-oder Umgehung des Fachhandwerkerzugangs. Nur die Auswahl eines vorhandenen Heizzeitprogramms 1–3 ist möglich, nicht die Bearbeitung der Schaltzeiten. Die Auswahl kann die Heizzeiten verändern; nur am BM-2 konfigurierte und verfügbare Programme auswählen. Weitere Reglertypen, Kühlkurven und Kühltemperaturgrenzen, Warmwasser sowie Fachhandwerker-
+oder Umgehung des Fachhandwerkerzugangs. Nur die Auswahl eines vorhandenen Heizzeitprogramms 1–3 ist möglich, nicht die Bearbeitung der Schaltzeiten. Die Auswahl kann die Heizzeiten verändern; nur am BM-2 konfigurierte und verfügbare Programme auswählen. Weitere Reglertypen, Kühlkurven und Kühltemperaturgrenzen, Warmwassertemperaturen sowie Fachhandwerker-
 und Schutzparameter bleiben schreibgeschützt. `info.writeProfiles` zeigt konfigurationsseitige
 Freigaben, `info.writeStatus` und `info.lastWriteError` die Ergebnisse.
 
@@ -204,3 +204,32 @@ Die Auswertung sendet keine Telegramme und aktiviert keine Datenpunkte.
 Kandidaten mit nicht eindeutig prüfbaren Bedingungen, Schaltzeiten,
 unbekannten Varianten, Schutz-/Fachhandwerkerfunktionen oder weiteren
 Geräten bleiben bis zur gesonderten Prüfung ohne Schreibprofil.
+
+### Warmwasser-Benutzerfunktionen ab 0.1.10
+
+| Parameter | Schreibobjekt | Werte |
+|---|---|---|
+| 1x Warmwasser | control.bmHotWaterOnce | 0 Aus, 1 Ein |
+| Zirkulationszeitprogramm | control.bmCirculationSchedule | 1, 2, 3 |
+
+Die Funktionen verwenden BM-2 0x35/0x30. Neben dem passenden Zielmapping
+müssen die CHA und das BM-2 live eindeutig erkannt werden; erforderlich sind
+PTID 270062 / Info 12435 (Warmwasser vorhanden, exakt 1 als restriktive,
+noch nicht praktisch bestätigte Annahme) sowie PTID 220138 / Info 10923 Bit 8
+(direktes Warmwasser, Steuerquelle BM-2 = 0, nicht SmartHome).
+Beide Sicherheitswerte werden vor und nach jedem Schreibauftrag gelesen.
+Keine automatische Wiederholung bei unbestätigter Antwort. Die Bedingungen
+C_2894/C_2897/C_3276 sind nicht ausgewertet. Nur am BM-2 tatsächlich
+verfügbare Benutzerfunktionen verwenden. Die zentrale Freigabe gilt
+weiterhin; die Anzeige der Mappingfreigabe ersetzt nicht die Live-Prüfung.
+Die Referenzanlage hat keine Warmwasserbereitung; Hardwaretest offen.
+Es werden weder Warmwassertemperaturen noch Legionellen-/Schutz-,
+Zusatzheizungs- oder Fachhandwerkerparameter verändert.
+
+### Einzelne Schaltzeiten
+
+Die Konverter Timeprog03F1/Timeprog sind im zugrunde liegenden Projekt
+nicht zum Lesen/Schreiben implementiert. Die Katalogauswertung meldet
+`timetable-format-unverified` und zeigt die vorhandenen Tag-/Programm-/
+Kreis-Metadaten an. Keine geratenen Telegramme, keine Bearbeitung
+einzelner Schaltzeiten. Hier fehlen verifizierte Protokolldaten.

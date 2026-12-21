@@ -50,6 +50,8 @@ def audit(devs, params, convs, known):
                 status = 'conditional-or-unknown-readonly'
             elif command:
                 status = 'implemented-profile'
+            elif g.tag(c) in ('Timeprog03F1ConverterTemplate','TimeprogConverterTemplate'):
+                status = 'timetable-format-unverified'
             elif expert != 'false':
                 status = 'unknown-expert-level'
             elif g.tag(c) != 'NumericConverter16Template' or g.child(c, 'Type') not in ('US', 'SS', 'SS10'):
@@ -70,6 +72,8 @@ def audit(devs, params, convs, known):
                 'converter': g.tag(c) if c is not None else '',
                 'wireType': g.child(c, 'Type') if c is not None else '',
                 'telegram': g.child(c, 'TelegramNr') if c is not None else '',
+                'timetable': {k: g.child(c, k) for k in ('DayOfWeek','HeatprogNumber','ProgramType','HzkInstance') if g.child(c,k)}
+                    if c is not None and g.tag(c) in ('Timeprog03F1ConverterTemplate','TimeprogConverterTemplate') else None,
                 'implementedCommand': command, 'status': status
             })
     return {
