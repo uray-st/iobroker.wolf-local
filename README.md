@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.6 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.7 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.6)
+## Experimental writable parameters (0.1.7)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -69,6 +69,25 @@ A conflicting obsolete explicit address must be corrected before writing.
 The adapter verifies exact PTID/telegram/scale mapping and rediscovers the
 physical devices before writing. A conflicting existing explicit write
 address blocks the affected profile; arbitrary addresses are not inferred.
+
+### Automatic address resolution (0.1.7)
+
+The ISM7i system configuration reports physical device addresses and IDs, not
+a universal read/write address table. The adapter now resolves reference
+CHA / BM-2 / MM and logical circuit addresses from known topology rules and
+live inventory, automatically, without sending probe writes. See
+`info.addresses` (including source, physical dependencies, status and reason)
+and `info.addressStatus`. The Admin connection test shows the resolved
+routes. `info.writeProfiles.enabled` additionally requires a live resolved
+route; `mappingEnabled` reports static mapping eligibility.
+Missing, duplicate, occupied or contradictory routes block the relevant
+control. A new successful session refreshes addresses; fresh discovery is
+also required immediately before a write. If discovery fails, reading
+can continue, but writing stays blocked until a successful discovery
+(on normal read mode, restart to retry failed discovery).
+This is a reference-topology resolver, not a universal WOLF address mapping:
+unknown devices and further logical circuits are not enabled for writing.
+No new writable parameter or device types are added in this release.
 Device discovery, matching mapping, disabled scan and healthy authenticated
 session are required. Push is disabled while writing is enabled.
 For mixer 1 only, XML PTID 360050 accepts a null controller type. When this
@@ -108,15 +127,15 @@ remain read-only pending separate verification.
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.6
-iobroker url "$PWD/iobroker.wolf-local-0.1.6.tgz"
+npm pack iobroker.wolf-local@0.1.7
+iobroker url "$PWD/iobroker.wolf-local-0.1.7.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.6.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.7.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

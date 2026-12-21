@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.6` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.7` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.6.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.7.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,7 +91,7 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.6
+## Experimentelle Steuerung in 0.1.7
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
@@ -114,7 +114,7 @@ Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-016)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-017)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -127,6 +127,27 @@ Anlagenkonfiguration; 0x80 wurde vom ISM7i explizit abgewiesen.
 Das physische MM 0x51 ist nicht die
 Schreibadresse. Abweichende explizite Zuordnungen blockieren den jeweiligen
 Schreibzugriff; es werden keine beliebigen Adressen geraten.
+
+### Automatische Adresszuordnung (0.1.7)
+
+Aus der live erkannten physischen Geräteliste bestimmt der Adapter
+die Adressen bekannter Referenzgeräte (CHA, BM-2, MM und logische
+Heizkreise) automatisch anhand bestätigter Zuordnungsregeln.
+Die Systemkonfiguration enthält keine universelle Schreibadresstabelle.
+Unbekannte Geräte und weitere logische Kreise werden nicht für
+Schreibzugriffe freigegeben; keine Probe-Schreibtelegramme.
+Unter `info.addresses` stehen die Lese-/Schreibadressen, die Quelle,
+die physischen Voraussetzungen, Status und Begründung.
+`info.addressStatus` meldet den Gesamtstatus. Der Admin-Verbindungstest
+zeigt die Zuordnungen ebenfalls an. `info.writeProfiles.enabled`
+erfordert nun auch eine aktuelle aufgelöste Adresse; `mappingEnabled`
+zeigt die statische Eignung des Mappings.
+Nach Verbindungsverlust werden die Adressen verworfen und bei der
+neuen Sitzung erneut ermittelt. Vor jedem Schreibauftrag wird die
+Geräteliste erneut live abgefragt. Schlägt die Erkennung fehl, bleiben
+Lesewerte verfügbar, Schreibzugriffe sind bis zur erneuten erfolgreichen
+Erkennung gesperrt (im normalen Lesemodus nach Neustart erneut versuchen).
+Es werden keine neuen Schreibparameter oder Geräte freigeschaltet.
 
 Alle vier Heizkurvenwerte werden vor dem Schreiben gelesen und geprüft,
 höchstens 1 °C pro Auftrag, anschließend werden erneut alle vier Werte

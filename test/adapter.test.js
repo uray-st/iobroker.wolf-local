@@ -43,7 +43,7 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
   }
   const module={exports:{}};
   const certificates={...require('../lib/certificates'),observeServer};
-  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
+  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/address-map':require('../lib/address-map'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,AbortController,setTimeout,clearTimeout});
   const a=module.exports();a.scheduleFreshness=()=>{};a.schedule=(ms)=>{a.scheduled=ms;};return {a,clients};
 }
@@ -275,4 +275,30 @@ test('new Adapter command routing preserves direct command and queues one curve 
   assert.equal(a.states.get('info.writeStatus'),'confirmed');
   assert.equal(a.states.get('info.lastWriteCommand'),'control.directCurveFlow');
   assert.equal(a.states.get('control.directCurveFlow'),null);
+});
+
+test('automatic addresses gate commands and are invalidated on reconnect',async()=>{
+  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true}});
+  await a.ready();
+  const status=()=>JSON.parse(a.states.get('info.writeProfiles')).find(p=>p.command==='control.mixerHeatingCorrection');
+  assert.equal(status().addressReady,true);
+  assert.equal(status().writeBus,'0x85');
+  assert.equal(a.states.get('info.addressStatus'),'partial'); // fixture omits CHA
+  assert.match(requestConnectionTest(a).result,/Bus MK_BM-2_0x85: 0x85 → 0x85/);
+  await a.resetConnection();
+  assert.equal(status().enabled,false);
+  assert.equal(a.objects.get('control.mixerHeatingCorrection').common.write,false);
+  assert.equal(a.states.get('info.addressStatus'),'disconnected');
+  await a.cycle();
+  assert.equal(status().enabled,true);
+  assert.equal(a.objects.get('control.mixerHeatingCorrection').common.write,true);
+  assert.equal(clients.length,2);
+  // A changed inventory since discovery must be revalidated at execution.
+  clients[1].discover=async()=>[{bus:'0x35',deviceId:'0x20'}];
+  await a.acceptWrite('wolf-local.0.control.mixerHeatingCorrection',{ack:false,val:0.5,ts:Date.now()});
+  await a.drainWrite();
+  assert.equal(a.states.get('info.writeStatus'),'rejected');
+  assert.match(a.states.get('info.lastWriteError'),/Busadresszuordnung/);
+  assert.equal(clients[1].commands,undefined);
+  assert.equal(status().enabled,false);
 });
