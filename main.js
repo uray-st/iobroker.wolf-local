@@ -54,6 +54,8 @@ const diagnostics=[
   ['pushRetryAt','number','Frühester neuer Push-Versuch','value.time',0],
   ['pushFailures','number','Push-Fehler seit Start','value',0],
   ['writeStatus','string','Status Schreibfunktion','text','disabled'],
+  ['writeProfiles','string','Freigabe je Schreibparameter (JSON)','json','[]'],
+  ['lastWriteCommand','string','Letzter Schreibauftrag','text',''],
   ['lastWrite','number','Letzter bestätigter Schreibvorgang','value.time',0],
   ['lastWriteError','string','Letzter Schreibfehler','text',''],
   ['lastError','string','Letzter Verbindungsfehler','text','']
@@ -186,9 +188,10 @@ class WolfLocal extends utils.Adapter {
         this.coverage = new Set();
         this.coverageStart = Date.now();
       }
-      this.writePoint=null;this.writeBusy=false;this.writeQueued=null;
-      try{this.writePoint=W.profile(this.points,this.config);}catch(e){this.writeBlocked=e.message;this.log.warn(this.writeBlocked);}
-      this.pushBaseDisabled=!!this.writePoint||this.inventoryOnly||this.scanEnabled||this.priorityEnabled||this.config.enablePush===false;
+      this.writeBusy=false;this.writeQueued=null;
+      const writes=W.profiles(this.points,this.config);this.writeProfiles=writes.active;this.writeBlocked=writes.baseError;
+      if(this.writeBlocked)this.log.warn(this.writeBlocked);
+      this.pushBaseDisabled=this.writeProfiles.size>0||this.inventoryOnly||this.scanEnabled||this.priorityEnabled||this.config.enablePush===false;
       this.pushDisabled=this.pushBaseDisabled;this.pushFailureCount=0;this.pushRetryAt=0;
       this.discoveryAttempted=this.config.discoverDevices===false;
       this.pushQueue=new Map();this.pushCount=0;this.lastPushTime=0;
@@ -214,10 +217,15 @@ class WolfLocal extends utils.Adapter {
         await this.info(id,initial);
       }
       await this.setObjectNotExistsAsync('control',{type:'channel',common:{name:'Experimentelle Steuerung'},native:{}});
-      await this.extendObjectAsync(W.COMMAND,{type:'state',common:{name:'Direkter Heizkreis: Sollwertkorrektur (Schreibauftrag)',type:'number',role:'level',read:true,write:!!this.writePoint,min:-4,max:4,step:0.5},native:{}});
-      await this.setStateAsync(W.COMMAND,null,true);
-      if(this.writePoint){this.writeSince=Date.now();await this.subscribeStatesAsync(W.COMMAND);}
-      await this.info('writeStatus',this.writeBlocked?'blocked':this.writePoint?'ready':'disabled');
+      for(const def of W.CATALOG){
+        const enabled=this.writeProfiles.has(def.command),status=writes.status.find(x=>x.command===def.command);
+        await this.extendObjectAsync(def.command,{type:'state',common:{name:def.name+' (Schreibauftrag)',type:'number',role:'level',read:true,write:enabled,min:def.min,max:status.max,step:def.step,...(def.unit?{unit:def.unit}:{})},native:{parameterId:def.parameterId}});
+        await this.setStateAsync(def.command,null,true);
+        if(enabled)await this.subscribeStatesAsync(def.command);
+      }
+      this.writeSince=Date.now();
+      await this.info('writeProfiles',JSON.stringify(writes.status));
+      await this.info('writeStatus',this.writeBlocked?'blocked':this.writeProfiles.size?'ready':'disabled');
       if(this.writeBlocked)await this.info('lastWriteError',this.writeBlocked);
       await this.info('mode',this.inventoryOnly?'inventory-only':'reading');
       await this.info('discoveryStatus',this.discoveryAttempted?'disabled':'pending');
@@ -237,41 +245,45 @@ class WolfLocal extends utils.Adapter {
     }
   }
   async acceptWrite(id,state){
-    if(!this.writePoint||this.stopping||!state||state.ack!==false||id!==this.namespace+'.'+W.COMMAND)return;
+    if(this.stopping||!state||state.ack!==false||!id.startsWith(this.namespace+'.'))return;
+    const command=id.slice(this.namespace.length+1),def=this.writeProfiles?.get(command);
+    if(!def)return;
     if(this.writeBusy||this.writeQueued){
-      this.log.warn('Weiterer Schreibauftrag ignoriert: Auftrag bereits aktiv');return;
+      this.log.warn('Weiterer Schreibauftrag ignoriert: Auftrag bereits aktiv');
+      if(command!==this.writeQueued?.command&&command!==this.activeWriteCommand)await this.setStateAsync(command,null,true);
+      return;
     }
     try{
-      W.encode(state.val);
+      W.encodeProfile(def,state.val);
       if(!Number.isFinite(state.ts)||state.ts<this.writeSince||Math.abs(Date.now()-state.ts)>30000)
         throw Error('Veralteter Schreibauftrag');
       if(!this.wasHealthy||!this.client||this.client.closed)throw Error('Keine aktive ISM7-Verbindung');
-      this.writeQueued={value:state.val,client:this.client,expires:Date.now()+90000};
-      await this.info('writeStatus','queued');
+      this.writeQueued={command,def,value:state.val,client:this.client,expires:Date.now()+90000};
+      await this.info('lastWriteCommand',command);await this.info('writeStatus','queued');
     }catch(e){
       await this.info('writeStatus','rejected');await this.info('lastWriteError',this.safeError(e));
-      await this.setStateAsync(W.COMMAND,null,true);this.log.warn('Schreibauftrag abgelehnt: '+this.safeError(e));
+      await this.setStateAsync(command,null,true);this.log.warn('Schreibauftrag abgelehnt: '+this.safeError(e));
     }
   }
   async drainWrite(){
     const job=this.writeQueued;if(!job)return;
-    this.writeQueued=null;this.writeBusy=true;
+    this.writeQueued=null;this.writeBusy=true;this.activeWriteCommand=job.command;
     const valid=()=>!this.stopping&&this.wasHealthy&&this.client===job.client&&!job.client.closed&&Date.now()<job.expires;
     try{
       if(!valid())throw Error('Schreibauftrag abgelaufen oder Verbindung gewechselt');
       await this.info('writeStatus','checking');
-      const result=await W.execute(job.client,this.writePoint,job.value,valid,values=>this.publishRead(values));
+      const result=await W.executeProfile(job.client,job.def,job.value,valid,values=>this.publishRead(values));
       await this.info('writeStatus',result.changed?'confirmed':'unchanged');
       await this.info('lastWriteError','');
       if(result.changed)await this.info('lastWrite',Date.now());
-      this.log.info('Sollwertkorrektur: '+result.old+' -> '+result.actual+' (rückgelesen)');
+      this.log.info(job.def.name+': '+result.old+' -> '+result.actual+' (rückgelesen)');
     }catch(e){
       await this.info('writeStatus',e.uncertain?'uncertain':'rejected');
       await this.info('lastWriteError',this.safeError(e));
-      this.log.warn('Sollwertkorrektur: '+this.safeError(e));
+      this.log.warn(job.def.name+': '+this.safeError(e));
       if(job.client.closed||job.client.socket?.destroyed)throw e;
     }finally{
-      this.writeBusy=false;if(!this.stopping)await this.setStateAsync(W.COMMAND,null,true);
+      this.writeBusy=false;this.activeWriteCommand=null;if(!this.stopping)await this.setStateAsync(job.command,null,true);
     }
   }
   schedule(ms,idle=false){if(!this.stopping)this.timer=setTimeout(()=>idle?this.idle():this.cycle(),ms);}
@@ -475,7 +487,7 @@ class WolfLocal extends utils.Adapter {
     }
     if(this.stopping)return;
     if(this.wasHealthy){this.wasHealthy=false;this.disconnectCount++;await this.info('disconnects',this.disconnectCount);await this.info('lastDisconnect',Date.now());}
-    if(this.writeQueued){this.writeQueued=null;await this.info('writeStatus','rejected');await this.info('lastWriteError','Verbindung verloren; Auftrag verworfen');await this.setStateAsync(W.COMMAND,null,true);}
+    if(this.writeQueued){const command=this.writeQueued.command;this.writeQueued=null;await this.info('writeStatus','rejected');await this.info('lastWriteError','Verbindung verloren; Auftrag verworfen');await this.setStateAsync(command,null,true);}
     await this.resetConnection().catch(()=>{});
     if(this.stopping)return;
     this.failCount++;await this.info('consecutiveFailures',this.failCount);
