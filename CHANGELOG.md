@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.5 – experimental alpha
+- Recognize the real reference ISM7i response for the optional mixer regulator type: uniquely correlated ER with no data, only for bus 0x85 / info 5266. Preserve two live checks, mandatory readings, concrete controller checks and rejection of other ER/BU and connection errors. Hardware response observed; write path still pending validation.
+
 ## 0.1.4 – experimental alpha
 - Handle the manufacturer-defined null mixer controller type after two matching, explicit per-info TO responses in successful live read bundles; do not accept missing rows, ER/BU or transport errors. Keep all mandatory values, operating mode, geometry and readback checks. Concrete day-temperature controller requirements remain strict.
 - All five original direct heating profiles confirmed on reference hardware, including restoration. Mixer correction pending physical validation.

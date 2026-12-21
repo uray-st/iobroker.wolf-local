@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.4` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.5` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.4.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.5.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,7 +91,7 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.4
+## Experimentelle Steuerung in 0.1.5
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
@@ -114,7 +114,7 @@ Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-014)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-015)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -138,7 +138,8 @@ Bei unbestätigtem Ergebnis am BM-2 nachsehen.
 Bei einem nicht lesbaren Pflichtwert wird der Schreibauftrag abgewiesen.
 Beim Mischerkreis ist ein nicht verfügbarer Reglertyp gemäß PTID 360050
 zulässig, wenn zwei vollständige Live-Abfragen eine eindeutig zugeordnete
-TO-Antwort für dieses Telegramm liefern. Alle Pflichtwerte und die
+TO-Antwort oder die am Referenzgerät beobachtete ER-Antwort ohne
+Nutzdaten ausschließlich für Bus 0x85 / Telegramm 5266 liefern. Alle Pflichtwerte und die
 Betriebsart müssen lesbar sein; Verbindungsfehler, andere Fehlerantworten
 oder fehlende Zuordnung werden nicht akzeptiert. Diese Ausnahme ist noch
 nicht praktisch schreibgetestet.
