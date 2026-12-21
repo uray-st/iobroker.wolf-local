@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.7 – experimental alpha
+- Resolve known reference read/write routes from live device inventory and topology rules, show address source/status/reason in info.addresses and Admin connection test. No speculative writes or new control profile types.
+- Require fresh unambiguous routing for writes, invalidate routing on disconnect, reject duplicate, occupied or conflicting addresses and unknown devices. Keep reading on discovery failure and allow retry on adapter restart.
+- The mixer write route is configuration-verified, successful physical write remains pending. Universal WOLF address discovery is not implemented.
+
 ## 0.1.6 – experimental alpha
 - Correct logical mixer 1 write bus to 0x85 (same as read bus), verified against the reference installation configuration. The previous 0x80 received a per-telegram ER and is no longer allowed. Direct bus 0x30 is unchanged.
 - Include the underlying error cause in write diagnostics (with existing endpoint redaction).

@@ -6,6 +6,7 @@ const {serverFingerprint,observeServer}=require('./lib/certificates');
 const protocol=require('./lib/protocol');
 const M=require('./lib/mapping');
 const W=require('./lib/write-control');
+const A=require('./lib/address-map');
 const {Scan}=require('./lib/scan');
 const {Priority,Freshness,intervals}=require('./lib/priority');
 
@@ -23,6 +24,8 @@ const diagnostics=[
   ['pushStatus','string','Push-Status','text','initializing'],
   ['discoveryStatus','string','Status der Geräteerkennung','text','initializing'],
   ['deviceCount','number','Erkannte Busgeräte','value',0],
+  ['addressStatus','string','Status der automatischen Busadresszuordnung','text','pending'],
+  ['addresses','string','Ermittelte Lese-/Schreibadressen (JSON)','json','[]'],
   ['devices','string','Erkannte Busgeräte und bestehende Parametergruppen (JSON)','json','[]'],
   ['scanStatus','string','Status der Zusatzparameterprüfung','text','disabled'],
   ['scanCandidates','number','Neue Kandidaten','value',0],
@@ -122,6 +125,12 @@ class WolfLocal extends utils.Adapter {
       discovery?.failed?'letzter Versuch fehlgeschlagen (siehe info.discoveryStatus)':
       discovery?`${discovery.count} beim letzten Versuch erkannt`:'noch ausstehend'
     ));
+    if(active&&this.addressRoutes?.size){
+      for(const row of this.addressRoutes.values()){
+        lines.push('Bus '+row.group+': '+row.readBus+' → '+(row.writeBus??'gesperrt')+
+          (row.reason?' ('+row.reason+')':' (Referenzregel)'));
+      }
+    }
     const sample=active&&client.readSample;
     if(sample){
       const age=Math.max(0,Math.floor((Date.now()-sample.at)/1000));
@@ -189,7 +198,7 @@ class WolfLocal extends utils.Adapter {
         this.coverageStart = Date.now();
       }
       this.writeBusy=false;this.writeQueued=null;
-      const writes=W.profiles(this.points,this.config);this.writeProfiles=writes.active;this.writeBlocked=writes.baseError;
+      const writes=W.profiles(this.points,this.config);this.writeProfiles=writes.active;this.writeBlocked=writes.baseError;this.writeEligibility=writes.status;this.addressRoutes=new Map();this.writeObjectEnabled=new Map();
       if(this.writeBlocked)this.log.warn(this.writeBlocked);
       this.pushBaseDisabled=this.writeProfiles.size>0||this.inventoryOnly||this.scanEnabled||this.priorityEnabled||this.config.enablePush===false;
       this.pushDisabled=this.pushBaseDisabled;this.pushFailureCount=0;this.pushRetryAt=0;
@@ -219,12 +228,12 @@ class WolfLocal extends utils.Adapter {
       await this.setObjectNotExistsAsync('control',{type:'channel',common:{name:'Experimentelle Steuerung'},native:{}});
       for(const def of W.CATALOG){
         const enabled=this.writeProfiles.has(def.command),status=writes.status.find(x=>x.command===def.command);
-        await this.extendObjectAsync(def.command,{type:'state',common:{name:def.name+' (Schreibauftrag)',type:'number',role:'level',read:true,write:enabled,min:def.min,max:status.max,step:def.step,...(def.options?{states:def.options}:{}),...(def.unit?{unit:def.unit}:{})},native:{parameterId:def.parameterId}});
+        await this.setWriteObject(def,status,false);
         await this.setStateAsync(def.command,null,true);
         if(enabled)await this.subscribeStatesAsync(def.command);
       }
       this.writeSince=Date.now();
-      await this.info('writeProfiles',JSON.stringify(writes.status));
+      await this.updateAddressRoutes([],this.config.discoverDevices===false?'disabled':'pending');
       await this.info('writeStatus',this.writeBlocked?'blocked':this.writeProfiles.size?'ready':'disabled');
       if(this.writeBlocked)await this.info('lastWriteError',this.writeBlocked);
       await this.info('mode',this.inventoryOnly?'inventory-only':'reading');
@@ -258,6 +267,7 @@ class WolfLocal extends utils.Adapter {
       if(!Number.isFinite(state.ts)||state.ts<this.writeSince||Math.abs(Date.now()-state.ts)>30000)
         throw Error('Veralteter Schreibauftrag');
       if(!this.wasHealthy||!this.client||this.client.closed)throw Error('Keine aktive ISM7-Verbindung');
+      if(!this.addressRoutes.get(def.c.key)?.controlReady)throw Error('Busadresszuordnung nicht bestätigt');
       this.writeQueued={command,def,value:state.val,client:this.client,expires:Date.now()+90000};
       await this.info('lastWriteCommand',command);await this.info('writeStatus','queued');
     }catch(e){
@@ -272,7 +282,8 @@ class WolfLocal extends utils.Adapter {
     try{
       if(!valid())throw Error('Schreibauftrag abgelaufen oder Verbindung gewechselt');
       await this.info('writeStatus','checking');
-      const result=await W.executeProfile(job.client,job.def,job.value,valid,values=>this.publishRead(values));
+      const result=await W.executeProfile(job.client,job.def,job.value,valid,values=>this.publishRead(values),
+        devices=>{if(this.client===job.client&&!job.client.closed)return this.refreshAddressRoutes(devices);});
       await this.info('writeStatus',result.changed?'confirmed':'unchanged');
       await this.info('lastWriteError','');
       if(result.changed)await this.info('lastWrite',Date.now());
@@ -342,12 +353,39 @@ class WolfLocal extends utils.Adapter {
     });
     return this.pushFlush;
   }
+  async setWriteObject(def,status,enabled){
+    await this.extendObjectAsync(def.command,{type:'state',common:{name:def.name+' (Schreibauftrag)',type:'number',role:'level',read:true,write:enabled,min:def.min,max:status.max,step:def.step,...(def.options?{states:def.options}:{}),...(def.unit?{unit:def.unit}:{})},native:{parameterId:def.parameterId}});
+    this.writeObjectEnabled.set(def.command,enabled);
+  }
+  async refreshAddressRoutes(devices){
+    const addresses=A.inventory(devices,this.points);
+    await this.updateAddressRoutes(addresses,addresses.length?(addresses.some(r=>r.status==='blocked')?'partial':'resolved'):'empty');
+  }
+  async updateAddressRoutes(rows,status){
+    this.addressRoutes=new Map(rows.filter(r=>r.key!=='unknown').map(r=>[r.key,r]));
+    await this.info('addresses',JSON.stringify(rows));await this.info('addressStatus',status);
+    if(!this.writeEligibility)return;
+    const profiles=this.writeEligibility.map(p=>{
+      const def=W.CATALOG.find(d=>d.command===p.command),r=this.addressRoutes.get(def.c.key);
+      const ready=!!r?.controlReady&&r.readBus===p.readBus&&r.writeBus===p.writeBus;
+      return {...p,mappingEnabled:p.enabled,enabled:p.enabled&&ready,
+        reason:p.reason||(!ready?(r?.reason||'Live-Adresszuordnung nicht bestätigt'):''),
+        addressStatus:r?.status??status,addressReady:ready};
+    });
+    for(const p of profiles)if(this.writeObjectEnabled.get(p.command)!==p.enabled){
+      await this.setWriteObject(W.CATALOG.find(d=>d.command===p.command),p,p.enabled);
+    }
+    await this.info('writeProfiles',JSON.stringify(profiles));
+  }
   async resetConnection(){
     const c=this.client;this.client=null;c?.close();
     this.pushQueue.clear();
+    await this.updateAddressRoutes([],this.config.discoverDevices===false?'disabled':'disconnected');
     await this.info('connection',false);await this.info('pushActive',false);await this.info('pushBundles',0);
   }
   async openClient(){
+    this.discoveryAttempted=this.config.discoverDevices===false||this.discoveryFailed===true;this.detectedDevices=[];
+    await this.updateAddressRoutes([],this.config.discoverDevices===false?'disabled':this.discoveryFailed?'unavailable':'pending');
     this.attemptCount++;await this.info('connectionAttempts',this.attemptCount);
     await this.info('connectionStatus','connecting');await this.info('nextRetry',0);
     this.log.info('Verbindungsversuch '+this.attemptCount+' zum ISM7i');
@@ -377,11 +415,14 @@ class WolfLocal extends utils.Adapter {
       // the proven mapping or remove states automatically.
       await this.info('devices',JSON.stringify(enriched));await this.info('deviceCount',enriched.length);
       await this.info('discoveryStatus',enriched.length?'ok':'empty');
+      await this.refreshAddressRoutes(devices);
       this.discoveryTest={count:enriched.length};
       if(!enriched.length&&this.scanEnabled)this.discoveryAttempted=false;
       this.log.info(`Geräteerkennung: ${enriched.length} Busgeräte`);
     }catch(e){
       this.discoveryTest={failed:true};
+      if(!this.scanEnabled)this.discoveryFailed=true;
+      await this.updateAddressRoutes([],'unavailable');
       await this.info('discoveryStatus','fallback: '+this.safeError(e));
       this.log.warn('Geräteerkennung nicht verfügbar; bisheriges Mapping bleibt erhalten: '+this.safeError(e));
       if(this.scanEnabled)this.discoveryAttempted=false;
