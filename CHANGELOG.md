@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 – experimental alpha
+- Correct logical mixer 1 write bus to 0x85 (same as read bus), verified against the reference installation configuration. The previous 0x80 received a per-telegram ER and is no longer allowed. Direct bus 0x30 is unchanged.
+- Include the underlying error cause in write diagnostics (with existing endpoint redaction).
+- Preserve strict response status, exact mapping, live safety checks and readback. Conflicting explicit address settings still block the profile. Successful physical mixer writes remain to be tested.
+
 ## 0.1.5 – experimental alpha
 - Recognize the real reference ISM7i response for the optional mixer regulator type: uniquely correlated ER with no data, only for bus 0x85 / info 5266. Preserve two live checks, mandatory readings, concrete controller checks and rejection of other ER/BU and connection errors. Hardware response observed; write path still pending validation.
 

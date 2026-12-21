@@ -84,6 +84,10 @@ test('one switch enables all known profiles; no per-circuit opt-ins; mismatches 
   let p=W.profiles(allPoints,cfg);assert.equal(p.active.size,10);
   assert.equal(p.active.get('control.directCurveFlow').cap,null);
   assert.equal(W.profiles(allPoints,{...cfg,mixerHeatingWriteAddress:'0x81'}).active.size,5);
+  assert.equal(W.profiles(allPoints,{...cfg,mixerHeatingWriteAddress:'0x80'}).active.size,5);
+  assert.equal(W.profiles(allPoints,{...cfg,mixerHeatingWriteAddress:'0x85'}).active.size,10);
+  assert.equal(W.profiles(allPoints.map(p=>p.parameterId===360050?{...p,writeBusAddress:'0x85'}:p),cfg).active.has('control.mixerHeatingCorrection'),true);
+  assert.equal(W.profiles(allPoints.map(p=>p.parameterId===360050?{...p,writeBusAddress:'0x80'}:p),cfg).active.has('control.mixerHeatingCorrection'),false);
   assert.equal(W.profiles(allPoints.filter(p=>p.parameterId!==340012),cfg).active.has('control.directCurveFlow'),false);
   assert.equal(W.profiles(allPoints.filter(p=>p.bus==='0x85'),cfg).active.size,5);
   assert.equal(W.profiles(allPoints.map(p=>p.parameterId===360050?{...p,writeBusAddress:'0x81'}:p),cfg).active.has('control.mixerHeatingCorrection'),false);
@@ -95,12 +99,14 @@ test('automatic flow ceiling is live existing curve, with no arbitrary raised li
   const lower=curveClient();assert.equal((await W.executeProfile(lower,def,34,()=>true,()=>{})).actual,34);
 });
 test('new wire requests restrict addresses, telegram types and signed range',()=>{
-  assert.match(P.parameterRequest(2,'0x80',10111,65416),/ba="0x80" in="10111" dl="0x88" dh="0xFF"/);
-  assert.throws(()=>P.parameterRequest(2,'0x85',10108,350));
-  assert.throws(()=>P.parameterRequest(2,'0x80',10101,1));
-  assert.throws(()=>P.parameterRequest(2,'0x80',10108,351));
-  assert.equal(P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x80" in="10111" st="OK"/></tbres>',2,'0x80',10111),true);
-  assert.throws(()=>P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x30" in="10111" st="OK"/></tbres>',2,'0x80',10111));
+  assert.match(P.parameterRequest(2,'0x85',10111,65416),/ba="0x85" in="10111" dl="0x88" dh="0xFF"/);
+  assert.throws(()=>P.parameterRequest(2,'0x80',10108,350));
+  assert.throws(()=>P.parameterRequest(2,'0x85',10101,1));
+  assert.throws(()=>P.parameterRequest(2,'0x85',10108,351));
+  assert.equal(P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x85" in="10111" st="OK"/></tbres>',2,'0x85',10111),true);
+  assert.throws(()=>P.parseParameter('<tbres bn="2" st="OK"><iac ba="0x30" in="10111" st="OK"/></tbres>',2,'0x85',10111));
+  assert.throws(()=>P.parseParameter('<tbres bn="32" gw="1" st="OK" emsg=""><iac se="0" ba="0x80" in="10165" dl="0xFB" dh="0xFF" st="ER"/></tbres>',32,'0x80',10165));
+  assert.throws(()=>P.parseParameter('<tbres bn="32" gw="1" st="OK" emsg=""><iac se="0" ba="0x85" in="10165" dl="0xFB" dh="0xFF" st="ER"/></tbres>',32,'0x85',10165));
 });
 test('curve write confirms all four readbacks, cap and maximum one-degree change',async()=>{
   const def=W.profiles(allPoints,fullCfg).active.get('control.directCurveFlow');
@@ -116,7 +122,7 @@ test('mixer correction matches its own bus and is never resent on timeout',async
   const def=W.profiles(allPoints,fullCfg).active.get('control.mixerHeatingCorrection');
   const c=curveClient();
   await W.executeProfile(c,def,0.5,()=>true,()=>{});
-  assert.deepEqual(c.writes,[['0x80',10165,5]]);
+  assert.deepEqual(c.writes,[['0x85',10165,5]]);
   const fail=curveClient({fail:true});
   await assert.rejects(W.executeProfile(fail,def,0.5,()=>true,()=>{}),{uncertain:true});
   assert.equal(fail.writes.length,1);
@@ -149,9 +155,9 @@ test('new operating profiles use exact converter, PTID, bus and enum mapping',()
 test('operating commands encode unsigned enums and signed tenths, publish enum states',async()=>{
   const active=W.profiles(operatingPoints,cfg).active;
   for(const [command,target,raw,number,bus] of [
-    ['directProgram',2,2,10100,'0x30'],['mixerProgram',2,2,10100,'0x80'],
-    ['mixerRoomInfluence',0,0,651,'0x80'],['directSavingsFactor',2.5,25,10113,'0x30'],
-    ['mixerEcoAbs',-2.5,65511,279,'0x80'],['directSummerThreshold',20,200,278,'0x30'],
+    ['directProgram',2,2,10100,'0x30'],['mixerProgram',2,2,10100,'0x85'],
+    ['mixerRoomInfluence',0,0,651,'0x85'],['directSavingsFactor',2.5,25,10113,'0x30'],
+    ['mixerEcoAbs',-2.5,65511,279,'0x85'],['directSummerThreshold',20,200,278,'0x30'],
     ['directDayTemperature',20.5,205,10109,'0x30']]){
     const def=active.get('control.'+command),old=command.includes('Day')?20:1;
     const c=operatingClient({old,actual:target,control:command.includes('Day')?3:1});const pub=[];
@@ -190,10 +196,10 @@ test('mixer optional controller needs two correlated live per-info timeouts, nev
   }
   const d=active.get('control.mixerHeatingCorrection'),c=client();
   assert.equal((await W.executeProfile(c,d,0.5,()=>true,()=>{})).actual,0.5);
-  assert.deepEqual(c.writes,[['0x80',10165,5]]);assert.equal(c.polls,3);
+  assert.deepEqual(c.writes,[['0x85',10165,5]]);assert.equal(c.polls,3);
   const er=client({status:'ER',second:'ER'});
   assert.equal((await W.executeProfile(er,d,0.5,()=>true,()=>{})).actual,0.5);
-  assert.deepEqual(er.writes,[['0x80',10165,5]]);assert.equal(er.polls,3);
+  assert.deepEqual(er.writes,[['0x85',10165,5]]);assert.equal(er.polls,3);
   for(const opts of [{status:'ER_WITH_DATA'},{second:'missing'},{bad:'check.mode'},{bad:d.point.id},{mode:13},{control:2}]){
     const x=client(opts);await assert.rejects(W.executeProfile(x,d,0.5,()=>true,()=>{}));assert.deepEqual(x.writes,[]);
   }
@@ -222,6 +228,6 @@ test('mixer curves allow verified missing controller but still require all four 
     c.poll=async(bs,cb)=>{const r=await original(bs,rows=>cb(rows.map(([id,v])=>[id,id==='check.control'?undefined:v])));
       if(bs.flatMap(b=>b.points).some(p=>p.id==='check.control')){r.goodIds.delete('check.control');r.unavailableIds=new Set(['check.control']);}return r;};
     if(missing){await assert.rejects(W.executeProfile(c,def,36,()=>true,()=>{}));assert.deepEqual(c.writes,[]);}
-    else{assert.equal((await W.executeProfile(c,def,36,()=>true,()=>{})).actual,36);assert.deepEqual(c.writes,[['0x80',10108,360]]);assert.equal(c.polls,3);}
+    else{assert.equal((await W.executeProfile(c,def,36,()=>true,()=>{})).actual,36);assert.deepEqual(c.writes,[['0x85',10108,360]]);assert.equal(c.polls,3);}
   }
 });
