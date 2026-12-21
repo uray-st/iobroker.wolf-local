@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.5 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.6 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.5)
+## Experimental writable parameters (0.1.6)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -62,7 +62,10 @@ upgrade. An existing central opt-in from 0.1.2 also covers the new exact
 profiles in 0.1.3. No value is sent without a fresh numeric command.
 Old per-circuit checkboxes are not used. No separate address entry
 is required for the fixed, known profiles:
-direct 0x35/0x30 and logical mixer 1 0x85/0x80 (physical MM 0x51).
+direct 0x35/0x30 and logical mixer 1 0x85/0x85 (physical MM 0x51).
+The latter address is from the reference installation’s exported configuration;
+0x80 was explicitly rejected by that ISM7i and is no longer allowed.
+A conflicting obsolete explicit address must be corrected before writing.
 The adapter verifies exact PTID/telegram/scale mapping and rediscovers the
 physical devices before writing. A conflicting existing explicit write
 address blocks the affected profile; arbitrary addresses are not inferred.
@@ -105,15 +108,15 @@ remain read-only pending separate verification.
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.5
-iobroker url "$PWD/iobroker.wolf-local-0.1.5.tgz"
+npm pack iobroker.wolf-local@0.1.6
+iobroker url "$PWD/iobroker.wolf-local-0.1.6.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.5.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.6.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

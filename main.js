@@ -279,8 +279,9 @@ class WolfLocal extends utils.Adapter {
       this.log.info(job.def.name+': '+result.old+' -> '+result.actual+' (rückgelesen)');
     }catch(e){
       await this.info('writeStatus',e.uncertain?'uncertain':'rejected');
-      await this.info('lastWriteError',this.safeError(e));
-      this.log.warn(job.def.name+': '+this.safeError(e));
+      const detail=this.safeError(e)+(e.cause?'; Ursache: '+this.safeError(e.cause):'');
+      await this.info('lastWriteError',detail);
+      this.log.warn(job.def.name+': '+detail);
       if(job.client.closed||job.client.socket?.destroyed)throw e;
     }finally{
       this.writeBusy=false;this.activeWriteCommand=null;if(!this.stopping)await this.setStateAsync(job.command,null,true);

@@ -43,10 +43,10 @@ und private Schlüssel niemals öffentlich teilen.
 
 ## Installation und erste Prüfung
 
-1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.5` ausführen
+1. Auf dem ioBroker-Host `npm pack iobroker.wolf-local@0.1.6` ausführen
    (alternativ im Quellordner `npm pack --ignore-scripts`).
 2. Das resultierende Paket mit
-   `iobroker url "$PWD/iobroker.wolf-local-0.1.5.tgz"` installieren.
+   `iobroker url "$PWD/iobroker.wolf-local-0.1.6.tgz"` installieren.
 3. Admin über HTTPS öffnen. Unter **Verbindung** die lokale IP eintragen,
    über **Clientdatei wählen** eine autorisierte `.pfx` oder `.p12` vom PC
    auswählen (maximal 128 KiB) und bei Bedarf deren Passwort eintragen.
@@ -91,7 +91,7 @@ den relevanten Logauszug. Entferne vor dem Teilen Zugangsdaten,
 Zertifikate, Gerätekennungen und persönliche Daten.
 
 
-## Experimentelle Steuerung in 0.1.5
+## Experimentelle Steuerung in 0.1.6
 
 Die Sollwertkorrektur des direkten Heizkreises wurde mit 0.1.0 an der
 Referenz-CHA-10 erfolgreich geschrieben und zurückgelesen. In 0.1.2
@@ -114,7 +114,7 @@ Die zwölf neuen Profile sind bisher nur mit simulierten Antworten geprüft.
 | Tagtemperatur (nur Reglertyp 3) | control.directDayTemperature | control.mixerDayTemperature |
 
 Alle IDs liegen unter `wolf-local.0`. Normale Messobjekte sind schreibgeschützt.
-Die [README-Parametertabelle](../README.md#experimental-writable-parameters-015)
+Die [README-Parametertabelle](../README.md#experimental-writable-parameters-016)
 listet die PTIDs, Wertebereiche und Schritte. Die XML-Wertebereiche sind
 keine Empfehlung für die zulässige Temperatur einer konkreten Anlage.
 
@@ -122,7 +122,9 @@ Im Tab Steuerung gibt es nur noch **Alle unterstützten Schreibparameter
 zentral freigeben**. Die zentrale Freigabe aus 0.1.2 gilt für die neuen
 eindeutig zugeordneten Profile; es gibt keine zusätzlichen Freigaben.
 Ohne frischen Schreibauftrag wird kein Wert verändert. Bekannte Zuordnungen sind direkter Heizkreis 0x35/0x30 und
-logischer Mischerkreis 1 0x85/0x80. Das physische MM 0x51 ist nicht die
+logischer Mischerkreis 1 0x85/0x85. Die Adresse stammt aus der exportierten
+Anlagenkonfiguration; 0x80 wurde vom ISM7i explizit abgewiesen.
+Das physische MM 0x51 ist nicht die
 Schreibadresse. Abweichende explizite Zuordnungen blockieren den jeweiligen
 Schreibzugriff; es werden keine beliebigen Adressen geraten.
 
