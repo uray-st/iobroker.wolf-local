@@ -216,7 +216,7 @@ enabled. No vendor tables or credentials are bundled.
 
 ## Installation and verification
 
-Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
+Version 0.1.11 is published to npm under the `alpha` dist-tag. For this release, install the exact version on the ioBroker host as shown below. An unqualified npm install selects `latest`, which may point to an older release:
 
 ```bash
 npm pack iobroker.wolf-local@0.1.11
@@ -256,7 +256,9 @@ The independent [ism7mqtt project by zivillian](https://github.com/zivillian/ism
 
 **Certificate sourcing and responsibility:** Wolf ISM7i Local neither provides nor downloads a client certificate or private key. The link to the external project is for information only. Users must obtain their own authorized certificate from a source they trust and check that they have the right to obtain, use and, where applicable, redistribute it. The adapter maintainer takes no responsibility for the sourcing, authenticity or permitted use of third-party certificates. No permission to use or redistribute credentials is implied by the link or by this project's software license. Public enrollment and redistribution rights remain unconfirmed. Please contact the manufacturer if you are unsure about authorization. Never share private keys or certificate files in support requests.
 
-1. Use Admin over HTTPS with JSON-Config web component support (`@iobroker/json-config` 10.1.14 or newer). Under **Verbindung**, enter your private IPv4 address and select the client file from your PC (PFX or P12, up to 128 KiB). Enter its password if needed. Save and start the instance. The file is marked as an encrypted and protected native setting.
+For the graphical file selection, use Admin with JSON-Config web component support. According to the [ioBroker JSON-Config changelog](https://www.iobroker.com/docs/dev/adapterjsonconfig.md), `@iobroker/json-config` 10.1.14 introduced web components via `webComponent`; 10.1.24 corrected misleading success messages when `sendTo` requests time out or the connection is lost. Version 10.1.24 or newer is therefore recommended for the graphical setup and connection tests. These are upstream feature/fix versions, not a separately tested minimum version of this adapter or version numbers of the Admin adapter itself.
+
+1. Use Admin over HTTPS. Under **Verbindung**, enter your private IPv4 address and select the client file from your PC (PFX or P12, up to 128 KiB). Enter its password if needed. Save and start the instance. The file is marked as an encrypted and protected native setting.
 2. Select **Server-Fingerabdruck abrufen**. This checks the name and dates on the server certificate at the saved LAN endpoint, then proposes its fingerprint for review. The probe sends no ISM7 application password. Independently confirm the fingerprint before saving it with your ISM7 password. You can also enter a trusted PEM server certificate or confirmed SHA-256 fingerprint directly.
 3. Click **Verbindung prüfen** to check the running instance. If the certificate changes, verify the replacement independently before changing the pin.
 
