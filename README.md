@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.0 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.1 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,44 +17,71 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental write access (0.1.0)
-Disabled by default. Only the direct BM-2 heating circuit correction (PTID
-340028) is supported, not mixer circuits, operating programs or safety
-parameters. Derived from the XML templates and write protocol of
-[zivillian/ism7mqtt](https://github.com/zivillian/ism7mqtt) (GPL-3.0).
-Range -4 to +4, step 0.5. Read address 0x35; write address 0x30 must be
-confirmed against your own configuration (ism7mqtt defaults to read
-address minus 5 if WriteBusAddress is absent). If your installation differs,
-leave the feature disabled. This version has only been tested with simulated
-responses. Vendor removal condition C_3175 is not evaluated; do not enable
-unless the parameter is available and appropriate in your BM-2 controls.
+## Experimental writable parameters (0.1.1)
 
-Opt in to the Steuerung tab, confirm the address and save. Requires
-device discovery, matching mapping, scan disabled and a working connection.
-Push is disabled during write-enabled operation. The only command state is
-`wolf-local.0.control.directHeatingCorrection` (number, ack=false).
-The normal measured state remains read-only. A command is checked for freshness,
-the device is identified again, current value and two operating conditions
-are read, and only then is a single write attempted. A fresh readback is
-required for confirmation; never resend an uncertain command automatically.
-The command state is cleared to null. See info.writeStatus,
-info.lastWriteError and info.lastWrite. Review a failed or uncertain
-command on the actual device before issuing a new command.
+Read-only by default. The separate command states below are the only supported
+writes; ordinary measurement states remain read-only. Definitions are based
+on the XML templates and protocol of [zivillian/ism7mqtt](https://github.com/zivillian/ism7mqtt)
+(GPL-3.0). Direct heating correction was confirmed on a real CHA-10 with
+ISM7i in 0.1.0. All **new** mixer and heating-curve profiles are experimental
+and have only been tested with simulated responses.
+
+| Parameter | Direct heating circuit: command / PTID | Mixing circuit 1: command / PTID | XML range / step |
+|---|---|---|---|
+| Temperature adjustment (setpoint correction) | `control.directHeatingCorrection` / 340028 | `control.mixerHeatingCorrection` / 360050 | -4 to +4 / 0.5 |
+| Heating curve base temperature | `control.directCurveBase` / 340012 | `control.mixerCurveBase` / 360012 | 10–60 °C / 1 °C |
+| Heating curve start point | `control.directCurveStart` / 340013 | `control.mixerCurveStart` / 360013 | 0–40 °C / 1 °C |
+| Design outdoor temperature | `control.directCurveOutdoor` / 340014 | `control.mixerCurveOutdoor` / 360014 | -25–0 °C / 1 °C |
+| Design flow temperature | `control.directCurveFlow` / 340015 | `control.mixerCurveFlow` / 360015 | 25–90 °C / 1 °C |
+
+These XML ranges are **not recommendations or safe values for any installation**.
+Only use parameters available in your own BM-2 user interface and settings
+confirmed for your heating system. Vendor removal conditions C_3175, C_3204,
+C_3094 and C_3099 are not evaluated. Heating curve values were unavailable
+on an earlier scan of the reference installation. The adapter does not bypass
+installer access, send an expert login or change protective limits.
+
+### Enable in Admin
+
+- **Steuerung (experimentell):** opt in to write access for the existing direct
+  circuit, confirm the read/write address 0x35/0x30.
+- **Mixer 1:** explicit additional opt-in and verified address 0x85/0x80.
+  This logical address is not the physical MM address (0x51).
+- **Heating curve:** separate opt-in per circuit, plus a user-confirmed
+  installation-specific maximum heating-curve flow temperature. Default 0
+  blocks curve writes. Never change system safety limits to enable writes.
+  Readback of all four curve values must succeed before any curve write.
+  The change is limited to 1 °C per command, existing and proposed curve
+  geometry and confirmed maximum must be valid.
+- Device discovery, matching mapping, disabled scan and healthy authenticated
+  session are required. Push is disabled while writing is enabled.
+
+Use a fresh numeric command with ack=false, e.g.
+`wolf-local.0.control.directHeatingCorrection`. Commands run serially with
+reads. Fresh inventory and operating conditions are checked, and exactly
+one write is attempted; a fresh readback is required for confirmation.
+The command state is cleared to null. See `info.writeProfiles` for
+configured eligibility (not proof of live readability), `info.writeStatus`,
+`info.lastWriteCommand`, `info.lastWriteError` and `info.lastWrite`.
+If the outcome is uncertain, check the device before another command.
+No automatic retries, no changes to historical recording. Other settings
+(e.g. day/setback temperature, operating program, safety/installer settings)
+remain read-only pending verification.
 
 ## Installation and verification
 
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.0
-iobroker url "$PWD/iobroker.wolf-local-0.1.0.tgz"
+npm pack iobroker.wolf-local@0.1.1
+iobroker url "$PWD/iobroker.wolf-local-0.1.1.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.0.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.1.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.
