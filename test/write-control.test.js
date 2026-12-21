@@ -144,7 +144,7 @@ function operatingClient({old=1,actual=2,control=1,mode=9,missing=false,fail=fal
 test('new operating profiles use exact converter, PTID, bus and enum mapping',()=>{
   const all=[...allPoints,...operatingPoints];
   const p=W.profiles(all,cfg);
-  assert.equal(p.active.size,22);
+  assert.equal(p.active.size,24);
   assert.equal(p.status.find(x=>x.command==='control.directProgram').readId,'DHK_BM-2_0x35.Program.value');
   for(const patch of [{signed:true},{scale:0.1},{telegrams:[10101]},{service:1},{parameterId:340029},{options:{0:'Aus',1:'Ein'}}]){
     const altered=all.map(p=>p.parameterId===340030?{...p,...patch}:p);
@@ -229,5 +229,38 @@ test('mixer curves allow verified missing controller but still require all four 
       if(bs.flatMap(b=>b.points).some(p=>p.id==='check.control')){r.goodIds.delete('check.control');r.unavailableIds=new Set(['check.control']);}return r;};
     if(missing){await assert.rejects(W.executeProfile(c,def,36,()=>true,()=>{}));assert.deepEqual(c.writes,[]);}
     else{assert.equal((await W.executeProfile(c,def,36,()=>true,()=>{})).actual,36);assert.deepEqual(c.writes,[['0x85',10108,360]]);assert.equal(c.polls,3);}
+  }
+});
+
+test('heating schedule selection permits only exact PTIDs and enum mapping',()=>{
+  const active=W.profiles(operatingPoints,cfg).active;
+  for(const [key,ptid,bus] of [['direct',340016,'0x30'],['mixer',360016,'0x85']]){
+    const cmd='control.'+key+'ScheduleProgram',def=active.get(cmd);
+    assert.equal(def.parameterId,ptid);assert.equal(def.number,10159);
+    assert.equal(def.c.writeBus,bus);
+    assert.deepEqual(def.options,{1:'1',2:'2',3:'3'});
+    for(const patch of [{options:undefined},{options:{0:'0',1:'1',2:'2'}},{signed:true},{scale:0.1},{service:1},{telegrams:[10822]},{parameterId:ptid+1}]){
+      assert.equal(W.profiles(operatingPoints.map(p=>p.parameterId===ptid?{...p,...patch}:p),cfg).active.has(cmd),false);
+    }
+    for(const invalid of [0,4,1.5,'2',null])assert.throws(()=>W.encodeProfile(def,invalid));
+    for(const invalid of [0,4,65535])assert.throws(()=>P.parameterRequest(1,bus,10159,invalid));
+    assert.match(P.parameterRequest(1,bus,10159,3),/in="10159" dl="0x03" dh="0x00"/);
+  }
+});
+test('schedule selection writes once with live checks and confirms enum readback',async()=>{
+  for(const [key,bus] of [['direct','0x30'],['mixer','0x85']]){
+    const def=W.profiles(operatingPoints,cfg).active.get('control.'+key+'ScheduleProgram');
+    const c=operatingClient({old:1,actual:3}),pub=[];
+    assert.deepEqual(await W.executeProfile(c,def,3,()=>true,rows=>pub.push(...rows)),{old:1,actual:3,changed:true});
+    assert.deepEqual(c.writes,[[bus,10159,3]]);assert.deepEqual(pub,[[def.point.id+'.value',3],[def.point.id+'.text','3']]);
+    for(const opts of [{mode:13},{missing:true},{old:0}]){
+      const x=operatingClient(opts);await assert.rejects(W.executeProfile(x,def,3,()=>true,()=>{}));assert.deepEqual(x.writes,[]);
+    }
+    const same=operatingClient({old:3});assert.equal((await W.executeProfile(same,def,3,()=>true,()=>{})).changed,false);assert.deepEqual(same.writes,[]);
+    const expired=operatingClient();await assert.rejects(W.executeProfile(expired,def,3,()=>false,()=>{}));assert.deepEqual(expired.writes,[]);
+    for(const opts of [{fail:true},{actual:2}]){
+      const uncertain=operatingClient(opts);
+      await assert.rejects(W.executeProfile(uncertain,def,3,()=>true,()=>{}),{uncertain:true});assert.equal(uncertain.writes.length,1);
+    }
   }
 });

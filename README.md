@@ -1,4 +1,4 @@
-# Wolf ISM7i Local — ioBroker.wolf-local 0.1.7 (Experimental)
+# Wolf ISM7i Local — ioBroker.wolf-local 0.1.8 (Experimental)
 
 An experimental, read-only by default ioBroker adapter for local WOLF ISM7 communication,
 implemented in Node.js. See the [German setup guide](docs/DE.md) for a
@@ -17,7 +17,7 @@ and depend on the response time of the installed devices.
 - Diagnostics `info.pushActive` (subscriptions acknowledged), `info.pushBundles`, `info.pushStatus`, `info.pushUpdates` (valid push messages including initial subscription responses), `info.lastPush` (timestamp), `info.unavailableList` (JSON state IDs), `info.lastPoll`, `info.lastError` and previous health states. Acknowledged subscriptions alone are not proof of sustained updates.
 - Admin config adds discovery and push switches, requested push interval, explicit i18n property. Existing configuration remains. No heating control/write messages unless the experimental write profile is explicitly enabled.
 
-## Experimental writable parameters (0.1.7)
+## Experimental writable parameters (0.1.8)
 
 Read-only by default. The separate command states below are the only supported
 writes; ordinary measurement states remain read-only. Definitions are based
@@ -26,8 +26,7 @@ on the XML templates and protocol of [zivillian/ism7mqtt](https://github.com/ziv
 ISM7i in 0.1.0. Direct curve base was confirmed on the reference CHA-10
 in 0.1.2 (34 → 33 → 34 °C). All five original direct circuit profiles
 were subsequently confirmed, including restoration of original settings. The
-other write profiles remain experimental;
-the twelve new profiles in 0.1.3 have only been tested with simulated responses.
+reference installation subsequently confirmed 20 of the 22 profiles in 0.1.7 (actual writes, readback and restoration on both circuits). Day-temperature commands were correctly rejected on that installation; they remain unverified. All write access is experimental. 0.1.8 adds two heating schedule selectors, verified in automated simulations only.
 
 | Parameter | Direct heating circuit: command / PTID | Mixing circuit 1: command / PTID | XML range / step |
 |---|---|---|---|
@@ -41,12 +40,13 @@ the twelve new profiles in 0.1.3 have only been tested with simulated responses.
 | ECO/ABS | `control.directEcoAbs` / 340008 | `control.mixerEcoAbs` / 360008 | -10–40 °C / 0.5 °C |
 | Room influence | `control.directRoomInfluence` / 340010 | `control.mixerRoomInfluence` / 360010 | 0 off, 1 on |
 | Operating program | `control.directProgram` / 340030 | `control.mixerProgram` / 360065 | 0 standby, 1 auto, 2 permanent, 3 saving |
+| Heating schedule selection (not time slots) | `control.directScheduleProgram` / 340016 | `control.mixerScheduleProgram` / 360016 | 1, 2, 3 (integer) |
 | Day temperature (controller type 3 only) | `control.directDayTemperature` / 340040 | `control.mixerDayTemperature` / 360084 | 5–30 °C / 0.5 °C |
 
 These XML ranges are **not recommendations or safe values for any installation**.
 Only use parameters available in your own BM-2 user interface and settings
 confirmed for your heating system. Vendor removal conditions C_3175, C_3204,
-C_3094 and C_3099 are not evaluated. Other variant-specific vendor removal conditions are not evaluated.
+C_3094, C_3099, C_3180 and C_3216 are not evaluated. Other variant-specific vendor removal conditions are not evaluated.
 Only the explicit PTIDs above are supported, and day temperature requires
 a live controller type of 3; other day-temperature variants are not inferred.
 Several operating settings were unavailable on the reference installation;
@@ -87,7 +87,7 @@ can continue, but writing stays blocked until a successful discovery
 (on normal read mode, restart to retry failed discovery).
 This is a reference-topology resolver, not a universal WOLF address mapping:
 unknown devices and further logical circuits are not enabled for writing.
-No new writable parameter or device types are added in this release.
+0.1.7 introduced no new write profiles; 0.1.8 adds only the two heating schedule selectors on the same known routes.
 Device discovery, matching mapping, disabled scan and healthy authenticated
 session are required. Push is disabled while writing is enabled.
 For mixer 1 only, XML PTID 360050 accepts a null controller type. When this
@@ -97,8 +97,7 @@ live read bundles, the adapter accepts the missing controller type for profiles
 without a concrete controller requirement. All target, mode and mandatory
 curve values must still be readable. Missing/mismatched responses, other
 ERs, BU, connection errors and day-temperature writes with null are rejected.
-The ER response was observed on the reference ISM7i; the resulting mixer
-write path has not yet been verified on hardware.
+The ER response and mixer write path have been verified on the reference ISM7i in 0.1.7.
 
 Heating curves still require all four live readings and valid geometry.
 Each change is limited to 1 °C. With no previously confirmed limit, the
@@ -118,24 +117,23 @@ configured eligibility (not proof of live readability), `info.writeStatus`,
 `info.lastWriteCommand`, `info.lastWriteError` and `info.lastWrite`.
 If the outcome is uncertain, check the device before another command.
 No automatic retries, no changes to historical recording. Enumerated commands expose their numeric choices in the object metadata;
-read IDs end in `.value` when the mapping has enum text. Timetables,
-other regulator variants, cooling, hot water and safety/installer parameters
-remain read-only pending separate verification.
+read IDs end in `.value` when the mapping has enum text. Only the selection of an existing heating schedule (1–3) is supported; editing time slots, other regulator variants, cooling, hot water and safety/installer parameters
+remain read-only pending separate verification. Schedule selection may change the heating periods; only use schedules already configured and visible in the BM-2 user menu. The new selectors require the exact matching enum mapping, live readback and the existing safety checks. Source: [pinned XML templates](https://github.com/zivillian/ism7mqtt/tree/79918120c53bd6d4e092af227263dbb3367d64d4/src/ism7mqtt/Resources), PTIDs 340016 and 360016, US telegram 10159; both are non-expert parameters in device.xml. No vendor tables are bundled.
 
 ## Installation and verification
 
 Install the experimental alpha from npm once publication is complete (run on the ioBroker host):
 
 ```bash
-npm pack iobroker.wolf-local@0.1.7
-iobroker url "$PWD/iobroker.wolf-local-0.1.7.tgz"
+npm pack iobroker.wolf-local@0.1.8
+iobroker url "$PWD/iobroker.wolf-local-0.1.8.tgz"
 ```
 
 For installation from source:
 
 1. Build the package with `npm pack --ignore-scripts` in this source directory.
 2. On the ioBroker host, install the resulting tarball using
-   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.7.tgz`.
+   `iobroker url /absolute/path/to/iobroker.wolf-local-0.1.8.tgz`.
 3. Configure the ISM7 address, the authorized PFX, the independently confirmed
    server fingerprint and the ISM7 credentials. Load an existing compatible
    mapping or use inventory-only mode first. See the certificate section below.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8 – experimental alpha
+- Record reference hardware results: 20/22 existing write profiles confirmed with restoration, both day-temperature profiles rejected by live checks.
+- Add heating schedule selectors (1–3) for direct and mixing circuit 1, PTIDs 340016/360016, telegram 10159 (unsigned integer). Exact enum mapping, central opt-in, live route, existing operating checks, one write and readback required. Automated tests only; hardware validation pending.
+- No changes to existing write controls, timetable contents, cooling, hot water, or installer/safety parameters.
+
 ## 0.1.7 – experimental alpha
 - Resolve known reference read/write routes from live device inventory and topology rules, show address source/status/reason in info.addresses and Admin connection test. No speculative writes or new control profile types.
 - Require fresh unambiguous routing for writes, invalidate routing on disconnect, reject duplicate, occupied or conflicting addresses and unknown devices. Keep reading on discovery failure and allow retry on adapter restart.
