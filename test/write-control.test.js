@@ -170,3 +170,42 @@ test('operating writes reject unsuitable controller, stale reads and unsupported
   for(const [n,raw] of [[10100,4],[651,2],[279,65535],[10109,301],[10113,105],[278,405]])assert.throws(()=>P.parameterRequest(1,'0x30',n,raw));
   const c=operatingClient({fail:true});await assert.rejects(W.executeProfile(c,active.get('control.mixerProgram'),2,()=>true,()=>{}),{uncertain:true});assert.equal(c.writes.length,1);
 });
+
+test('mixer optional controller needs two correlated live per-info timeouts, never missing or bad essential values',async()=>{
+  const active=W.profiles([...allPoints,...operatingPoints],cfg).active;
+  function client({status='TO',bad='',second='TO',mode=9,control=undefined}={}){
+    const c={writes:[],polls:0,async discover(){return [{bus:'0x35',deviceId:'0x20'},{bus:'0x51',deviceId:'0x14'}]},
+      async poll(bs,cb){this.polls++;const pts=bs.flatMap(b=>b.points),goodIds=new Set(),unavailableIds=new Set();
+        const rows=pts.map(p=>{let v=p.id==='check.control'?control:p.id==='check.mode'?mode:this.writes.length?0.5:0;
+          if(p.id===bad)v=undefined;
+          if(v!==undefined)goodIds.add(p.id);
+          else if(p.id==='check.control'&&(this.polls===1?status:second)==='TO')unavailableIds.add(p.id);
+          return [p.id,v];});await cb(rows);return {goodIds,unavailableIds};},
+      async writeParameter(...x){this.writes.push(x);}};return c;
+  }
+  const d=active.get('control.mixerHeatingCorrection'),c=client();
+  assert.equal((await W.executeProfile(c,d,0.5,()=>true,()=>{})).actual,0.5);
+  assert.deepEqual(c.writes,[['0x80',10165,5]]);assert.equal(c.polls,3);
+  for(const opts of [{status:'ER'},{second:'missing'},{bad:'check.mode'},{bad:d.point.id},{mode:13},{control:2}]){
+    const x=client(opts);await assert.rejects(W.executeProfile(x,d,0.5,()=>true,()=>{}));assert.deepEqual(x.writes,[]);
+  }
+  const day=client();await assert.rejects(W.executeProfile(day,active.get('control.mixerDayTemperature'),20,()=>true,()=>{}));assert.deepEqual(day.writes,[]);
+  const direct=client();await assert.rejects(W.executeProfile(direct,active.get('control.directCurveBase'),25,()=>true,()=>{}));assert.deepEqual(direct.writes,[]);
+});
+test('read decoder marks only unique address/sequence/number correlated TO, not missing, malformed or ER/BU',()=>{
+  const C=require('../lib/client');const p={id:'check.control',bus:'0x85',kind:'number',telegrams:[5266],scale:1,offset:0};
+  const batch={points:[p]};const e={number:5266,bus:'0x85',seq:7};const row={se:'A;7',in:'5266',ba:'0x85',st:'TO'};
+  assert.deepEqual(C.decodeBatch(batch,[e],[row]).unavailableIds,[p.id]);
+  for(const rows of [[],[row,row],[{...row,ba:'0x35'}],[{...row,in:'5267'}],[{...row,se:'A;8'}],[{...row,st:'ER'}],[{...row,st:'BU'}],[{...row,st:'OK'}]])assert.deepEqual(C.decodeBatch(batch,[e],rows).unavailableIds,[]);
+  assert.deepEqual(C.decodeBatch(batch,[e],[row],true).unavailableIds,[]);
+});
+test('mixer curves allow verified missing controller but still require all four live curve values and cap',async()=>{
+  const def=W.profiles(allPoints,fullCfg).active.get('control.mixerCurveFlow');
+  for(const missing of [false,true]){
+    const c=curveClient({missing});const original=c.poll.bind(c);
+    c.poll=async(bs,cb)=>{const r=await original(bs,rows=>cb(rows.map(([id,v])=>[id,id==='check.control'?undefined:v])));
+      if(bs.flatMap(b=>b.points).some(p=>p.id==='check.control')){r.goodIds.delete('check.control');r.unavailableIds=new Set(['check.control']);}return r;};
+    if(missing){await assert.rejects(W.executeProfile(c,def,36,()=>true,()=>{}));assert.deepEqual(c.writes,[]);}
+    else{assert.equal((await W.executeProfile(c,def,36,()=>true,()=>{})).actual,36);assert.deepEqual(c.writes,[['0x80',10108,360]]);assert.equal(c.polls,3);}
+  }
+});
