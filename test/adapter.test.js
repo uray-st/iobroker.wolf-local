@@ -8,7 +8,7 @@ const EventEmitter=require('node:events');
 const M=require('../lib/mapping');
 const P=require('../lib/protocol');
 function setup({refusePush=false,failDiscovery=false,noMapping=false,overrides={}}={}){
-  const config={host:'192.168.1.103',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
+  const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
   const clients=[];
   class Adapter extends EventEmitter{
@@ -105,4 +105,24 @@ test('push recovery is opt-in, waits ten minutes and stops after third failure',
  a.pushRetryAt=Date.now()-1;await a.cycle();assert.equal(a.pushFailureCount,2);
  a.pushRetryAt=Date.now()-1;await a.cycle();assert.equal(a.pushFailureCount,3);assert.equal(a.pushRetryAt,0);
  await a.cycle();assert.equal(a.pushFailureCount,3);assert.equal(a.states.get('info.connection'),true);
+});
+
+test('startup log and network errors keep the configured endpoint private', async () => {
+  const {a} = setup({overrides: {host: 'ism7.example.invalid'}});
+  const messages = [];
+  a.log.info = message => messages.push(message);
+  a.log.warn = message => messages.push(message);
+  await a.ready();
+  const error = Object.assign(
+    Error('connect ECONNREFUSED 192.0.2.10:9092 (ism7.example.invalid:9092)'),
+    {address: '192.0.2.10', port: 9092}
+  );
+  await a.failure(error);
+  assert.match(messages.join('\n'), /Verbindungsversuch 1 zum ISM7i/);
+  assert.doesNotMatch(messages.join('\n'), /192\.0\.2\.10|ism7\.example\.invalid|9092/);
+  assert.equal(a.states.get('info.lastError'), 'connect ECONNREFUSED [ISM7i] ([ISM7i])');
+  assert.equal(
+    a.safeError(Object.assign(Error('connect ECONNREFUSED [2001:db8::1]:9092'), {address: '2001:db8::1'})),
+    'connect ECONNREFUSED [ISM7i]'
+  );
 });

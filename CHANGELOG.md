@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- Require Node.js 22.19+ (22.x) or 24.x.
+- Remove configured endpoints from runtime messages and use synthetic examples.
+- Add an npm lockfile, dependency audits, Dependabot and secret scanning.
+
 ## 0.0.8 – Alpha
 - Configurable maximum of 3–20 telegrams per priority read bundle. Default 12.
 - Adds `info.priorityBatchLimit` for the effective priority limit.

@@ -48,7 +48,7 @@ Inspect `info.scanStatus`, `scanMatched`, `scanRenamed`, `scanCandidates`, `scan
 
 The adapter package contains **no** client certificate, private key or user credentials. Obtain a legitimately authorized client PKCS#12 file independently (e.g. from the manufacturer). Redistribution rights and availability of manufacturer-approved client credentials remain unresolved; the tool never downloads one.
 
-On Linux with Python 3, OpenSSL 3 and Node.js 20+:
+On Linux with Python 3, OpenSSL 3 and Node.js 22.19+ in the 22.x series or Node.js 24.x:
 
 ```bash
 umask 077
@@ -59,11 +59,11 @@ python3 /opt/iobroker/node_modules/iobroker.wolf-local/tools/cert-setup.py impor
 
 The interactive tool asks for the original PFX password (can be empty) and a new password of at least 12 characters. It converts the imported file using local legacy compatibility and re-exports with AES-256-CBC, SHA-256 MAC and 200,000 iterations. The original is unchanged, and an existing destination is never overwritten. The decrypted PEM is not written to a filesystem file; an anonymous Linux memory file and a password pipe are used. Passwords are not placed on the command line. The adapter's own TLS validation remains unchanged.
 
-For an optional local TLS fingerprint inspection (stop other ISM7 clients first):
+For an optional local TLS fingerprint inspection, set `ISM7_IP` to the actual local address of your ISM7. Stop other ISM7 clients before the probe:
 
 ```bash
 python3 /opt/iobroker/node_modules/iobroker.wolf-local/tools/cert-setup.py probe \
-  192.168.1.103 "$HOME/wolf-local/client-modern.pfx"
+  "$ISM7_IP" "$HOME/wolf-local/client-modern.pfx"
 ```
 
 The probe accepts private IPv4 LAN addresses only, checks the observed certificate name and dates, and prints its SHA-256 fingerprint. It does not send the ISM7 application password or set a trusted pin. Independently confirm the fingerprint on the trusted LAN before configuring it in Admin. A fingerprint observed on first contact alone cannot authenticate an unknown server. Only one ISM7 connection is allowed.
@@ -172,13 +172,12 @@ Existing history and state IDs remain unchanged. The original scan files
 are preserved and must not be blindly reused with a different baseline.
 
 ## Local IP discovery (terminal helper)
-Stop all ISM7 clients before scanning. Explicitly choose a private /24 in
-your own network. This bounded TCP port check uses at most four concurrent
+Stop all ISM7 clients before scanning. Set `ISM7_SUBNET` to a private IPv4 /24 in your own network, including the `/24` suffix. This bounded TCP port check uses at most four concurrent
 connections, does not send an application password and is not an identity
 check. It never changes adapter settings:
 
 ```bash
-node /opt/iobroker/node_modules/iobroker.wolf-local/tools/find-ism7.js 192.168.1.0/24
+node /opt/iobroker/node_modules/iobroker.wolf-local/tools/find-ism7.js "$ISM7_SUBNET"
 ```
 
 Confirm the device and certificate with the existing fingerprint tool before

@@ -5,7 +5,7 @@ device and local network you are authorized to administer. Retain the
 pinned server certificate check; do not make verification optional.
 
 ## Test locally
-- Node.js 20+ (24 used on the test Raspberry Pi): `npm test`.
+- Node.js 22.19+ in the 22.x series or Node.js 24.x: `npm test`.
 - Python 3 and OpenSSL 3: `python3 test/cert_setup_test.py`,
   `python3 test/generator_test.py`, `python3 test/catalog_test.py`.
 - Tests use synthetic data or previously documented example protocol fields.
