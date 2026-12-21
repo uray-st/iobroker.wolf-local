@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 – experimental alpha
+- Handle the manufacturer-defined null mixer controller type after two matching, explicit per-info TO responses in successful live read bundles; do not accept missing rows, ER/BU or transport errors. Keep all mandatory values, operating mode, geometry and readback checks. Concrete day-temperature controller requirements remain strict.
+- All five original direct heating profiles confirmed on reference hardware, including restoration. Mixer correction pending physical validation.
+
 ## 0.1.3 – experimental alpha
 - Add 12 centrally enabled, exact operating profiles: savings factor, winter/summer threshold, ECO/ABS, room influence, operating program and day temperature (controller type 3 only), for each circuit.
 - Support unsigned enum telegrams and publish numeric and text readback states; validate raw ranges and existing live inventory, controller and operating mode.
