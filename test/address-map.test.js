@@ -31,7 +31,7 @@ test('explicit conflicting mapping blocks the whole group, no address fallback',
   assert.throws(()=>A.requireCircuit('mixer',reference,[{...p,bus:'0x86'}]),/Widersprüchliche/);
 });
 test('fresh live inventory mismatch aborts before any read or write telegram',async()=>{
-  const def=W.profiles([p],{enableWriteAll:true}).active.get('control.mixerHeatingCorrection');
+  const def=W.profiles([p],{enableConfirmedWrites:true,enableExperimentalWrites:true}).active.get('control.mixerHeatingCorrection');
   const calls=[];
   const client={async discover(){calls.push('discover');return reference.filter(d=>d.bus!=='0x51');},
     async poll(){calls.push('poll');throw Error('must not poll')},
