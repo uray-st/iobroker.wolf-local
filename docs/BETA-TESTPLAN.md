@@ -1,4 +1,4 @@
-# Beta-Abnahme 0.2.0-beta.3
+# Beta-Abnahme 0.2.0-beta.4
 
 Lokale automatisierte Tests prüfen Protokoll/Mock-Adapter, Konfiguration,
 Schreibschutz, Zertifikatsprüfung, Setup, Diagnose und Instanzpfade. Sie
@@ -33,7 +33,9 @@ ersetzen einen realen Admin-Browser, ioBroker-Controller und ISM7 nicht.
   Wiederherstellung kontrollieren. Experimentelle Freigabe auslassen.
 - [ ] Berechnete Werte: Ordner `calculated`, COP reagiert bei neuen
   Leistungen. Bei 0/null Hardware-Tagesregistern werden Strom/Wärme berechnet.
-  Teilwerte, Zeitzone, Quelle und Zeit seit Beginn kontrollieren. Neustart
+  Bei einem positiven HW-Wärmezähler und 0/null Strom müssen beide Quellen
+  berechnet sein. Tages-AZ und JAZ dürfen keine unterschiedlichen Zeiträume
+  mischen. Teilwerte, Zeitzone, Quelle und Zeit seit Beginn kontrollieren. Neustart
   behält Energie und startet mit frischer Leistung, keine Aufsummierung
   während Verbindungsausfall. Abschaltung mit intakter Archivdatei prüfen.
 - [ ] Mindestens 48–72 Stunden Beta-Lesebetrieb beobachten; Reconnect und Wertealter.

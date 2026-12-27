@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0-beta.4 – beta candidate
+- Fix inflated AZ when a full-day hardware heat counter exists but electricity is integrated only from adapter start. Choose hardware only as a valid daily pair; otherwise use both stored power integrations. Existing beta.3 daily archive is re-evaluated without reset.
+- Add regression tests for one-sided hardware counters and stored archive restoration.
+
 ## 0.2.0-beta.3 – beta candidate
 - Add read-only calculated COP and energy/AZ/JAZ states for the known CHA mapping, with calendar day/week/month, seven complete days, heating season from July 1 and lifetime totals.
 - Prefer verified advancing daily hardware energy counters independently; fallback to integration of fresh thermal/electric power, with no double counting or gap extrapolation.

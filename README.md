@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.3
+# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.4
 
 Local, read-only by default WOLF ISM7i integration for ioBroker. This is a
 **beta candidate**, not a stable release. The reference installation is a
@@ -38,7 +38,7 @@ instance configuration, certificate, mapping and scan files. Stop the instance.
 On the ioBroker host, from the folder containing the package:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.3.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.4.tgz"
 ```
 
 From source, run `npm ci --ignore-scripts`, `npm test` and
@@ -134,11 +134,14 @@ no heating COP. Energy integration uses elapsed time between valid updates
 heat. Missing/stale data, restart and disconnection gaps are not extrapolated.
 
 When the exact CHA daily hardware registers
-`Erzeugte_Waermemenge_aktueller_Tag` and `Verbrauch_aktueller_Tag` provide
-positive advancing kWh data, they anchor the corresponding day total; only
-the calculated tail after the last advance is added. Null or persistently
-zero counters do not suppress the calculation. An unexpected counter decrease
-disables re-anchoring for that day; the next day must show a reset. The
+`Erzeugte_Waermemenge_aktueller_Tag` and `Verbrauch_aktueller_Tag` both provide
+positive valid kWh data, they anchor the day totals as a pair; only
+the calculated tail after the last advance is added. If either counter is
+missing, zero or invalid, both energy figures fall back to the same period
+of power integration. Never divide a full-day hardware heat value by partial-day
+electricity. An unexpected decrease disables hardware selection for that day.
+Existing beta.3 daily archives retain both integrations and are recalculated
+without resetting or deleting them. The
 source states describe each current day. No unverified monthly/total hardware
 register is guessed. Missing inputs show null rather than a fabricated AZ.
 

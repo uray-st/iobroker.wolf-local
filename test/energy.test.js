@@ -23,7 +23,7 @@ test('each individual power update recomputes COP without integrating the same t
  e.observe(sample(4,1),start+120000);
  const d=e.data.days['2026-06-30'];assert.ok(Math.abs(d.w-(8+4)/60)<1e-10);assert.ok(Math.abs(d.s-(2+1)/60)<1e-10);
 });
-test('HW counters take precedence independently, estimated tail is appended without double counting',()=>{
+test('HW counters take precedence only as a pair, estimated tail is appended without double counting',()=>{
  const e=make();e.observe(sample(6,2,0,0),start);
  e.observe(sample(6,2,5,2),start+60000);
  let a=e.snapshot(start+60000);assert.equal(a.Strom_Heute_kWh,2);assert.equal(a.Waerme_Heute_kWh,5);assert.equal(a.AZ_Heute,2.5);
@@ -33,18 +33,18 @@ test('HW counters take precedence independently, estimated tail is appended with
  e.observe(sample(6,2,5.2,2.1),start+180000);a=e.snapshot(start+180000);
  assert.equal(a.Strom_Heute_kWh,2.1);assert.equal(a.Waerme_Heute_kWh,5.2);
  e.observe(sample(6,2,0,0),start+240000);a=e.snapshot(start+240000);
- assert.equal(a.Strom_Heute_kWh,2.133);assert.equal(a.Waerme_Heute_kWh,5.3);
+ assert.equal(a.Strom_Heute_kWh,0.133);assert.equal(a.Waerme_Heute_kWh,0.4);assert.equal(a.AZ_Heute,3);
  e.observe(sample(6,2,1,1),start+300000);a=e.snapshot(start+300000);
- assert.equal(a.Strom_Heute_kWh,2.167);assert.equal(a.Waerme_Heute_kWh,5.4);
+ assert.equal(a.Strom_Heute_kWh,0.167);assert.equal(a.Waerme_Heute_kWh,0.5);
 });
 test('a HW-only update anchors after the preceding integration, preventing pre-anchor double counting',()=>{
  const e=make();e.observe(sample(6,2),start);
- e.observe([[IDS.sCounter,5]],start+60000);e.observe(sample(6,2),start+120000);
+ e.observe([[IDS.sCounter,5],[IDS.wCounter,15]],start+60000);e.observe(sample(6,2),start+120000);
  assert.equal(e.snapshot(start+120000).Strom_Heute_kWh,5.033);
 });
 test('one hardware source alone is not fabricated as a zero for the other energy or an AZ',()=>{
  const e=make();e.observe([[IDS.wCounter,12],[IDS.sCounter,0]],start);
- const a=e.snapshot(start);assert.equal(a.Waerme_Heute_kWh,12);assert.equal(a.Strom_Heute_kWh,null);assert.equal(a.JAZ_Gesamt,null);
+ const a=e.snapshot(start);assert.equal(a.Waerme_Heute_kWh,null);assert.equal(a.Strom_Heute_kWh,null);assert.equal(a.JAZ_Gesamt,null);
 });
 test('July 1 boundary splits by local calendar, season resets but total and prior day survive',()=>{
  const before=ts('2026-06-30T23:59:00+02:00'),after=before+120000,e=make(before);
@@ -107,4 +107,26 @@ test('unit conversion supports explicit W/Wh; wrong mapping unit fails closed',(
  const e=new Energy({timezone:tz,now:start,points:[{id:IDS.wPower,kind:'number',unit:'W'},{id:IDS.sPower,kind:'number',unit:'kW'}]});
  e.observe(sample(6000,2),start);assert.equal(e.snapshot(start).COP,3);
  assert.equal(E.bindings([{id:IDS.wPower,kind:'number',unit:'°C'}])[IDS.wPower],undefined);
+});
+
+test('regression: daily HW heat from midnight with zero electric counter never inflates AZ after mid-day installation',()=>{
+ const e=make();
+ e.observe(sample(6,1.5,120,0),start);
+ for(let i=1;i<=95;i++)e.observe(sample(6,1.5,120+i/10,0),start+i*60000);
+ const a=e.snapshot(start+95*60000);
+ assert.equal(a.Erfasste_Stunden_Heute,1.58);
+ assert.equal(a.Waerme_Heute_kWh,9.5);assert.equal(a.Strom_Heute_kWh,2.375);
+ for(const key of ['AZ_Heute','AZ_Woche','AZ_Monat','JAZ_Heizsaison','JAZ_Gesamt'])assert.equal(a[key],4);
+ assert.equal(a.Quelle_Waerme,'berechnet');assert.equal(a.Quelle_Strom,'berechnet');
+ // beta.3 stored the underlying power integrations even when its displayed
+ // results used an isolated HW anchor; re-evaluation needs no archive reset.
+ const restored=make(start+96*60000,JSON.parse(JSON.stringify(e.data)));
+ assert.equal(restored.snapshot(start+96*60000).AZ_Heute,4);
+});
+test('electric-only hardware also falls back to paired integration, while two valid counters activate hardware',()=>{
+ const e=make();e.observe(sample(6,2,0,20),start);e.observe(sample(6,2,0,20),start+120000);
+ assert.equal(e.snapshot(start+120000).AZ_Heute,3);
+ e.observe(sample(6,2,60,21),start+180000);
+ const a=e.snapshot(start+180000);assert.equal(a.Waerme_Heute_kWh,60);assert.equal(a.Strom_Heute_kWh,21);
+ assert.equal(a.AZ_Heute,2.86);
 });

@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – Beta 0.2.0-beta.3
+# Wolf ISM7i Local – Beta 0.2.0-beta.4
 
 Die Beta ist eine Weiterentwicklung der lokal getesteten Alpha 0.1.11.
 Standardmäßig nur lesend. Referenz: CHA-10, ISM7i, BM-2, MM.
@@ -11,7 +11,7 @@ Die sieben stabilen Tage der Alpha sind kein Hardwaretest dieses neuen Pakets.
 3. Betroffene Instanz stoppen und die Beta installieren:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.3.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.4.tgz"
 ```
 
 Die Datei muss im aktuellen Ordner auf dem ioBroker-Host liegen. Alternativ
@@ -88,11 +88,14 @@ und Wärme in kWh für heute, gestern, vorgestern, Kalenderwoche (Montag),
 die letzten sieben abgeschlossenen Tage, Monat, Heizsaison ab 1. Juli sowie
 Gesamt. AZ/JAZ = Summe Wärme geteilt durch Summe Strom.
 
-Positive, fortgeschriebene Hardware-Tagesenergiezähler der CHA haben Vorrang;
-bei 0/null oder fehlenden Zählern wird aus den aktuellen Leistungen
+Hardware-Tagesenergiezähler der CHA haben nur als vollständiges, gültiges
+Strom-/Wärme-Paar Vorrang. Bei 0/null oder einem fehlenden Zähler werden
+beide Energien über denselben Zeitraum aus den aktuellen Leistungen
 `Aktuelle_Sekundaerleistung` und `Leistungsaufnahme_(WP___EHZ)` gerechnet.
 Zwischen Hardware-Fortschritten wird nur der berechnete Rest seit dem letzten
-Zählerstand ergänzt. Keine doppelte Zählung. Negative Wärme beim Abtauen
+Zählerstand ergänzt. Kein voller HW-Wärmetag geteilt durch einen Teilzeitraum
+Strom. Bestehende Beta-3-Tagesarchive werden aus den gespeicherten beiden
+Leistungsintegralen neu ausgewertet; kein Löschen des Archivs. Negative Wärme beim Abtauen
 wird berücksichtigt; Messlücken über drei Minuten sowie Ausfälle und
 Neustart-Lücken werden nicht aufgefüllt. Unbekannte Werte bleiben null.
 `Quelle_Strom`, `Quelle_Waerme` und `Erfasste_Stunden_Heute` zeigen die
