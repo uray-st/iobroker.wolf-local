@@ -1,7 +1,7 @@
 {
   "name": "iobroker.wolf-local",
-  "version": "0.1.11",
-  "description": "Wolf ISM7i Local – native WOLF ISM7 adapter (experimental, optional limited write)",
+  "version": "0.2.0-beta.3",
+  "description": "Wolf ISM7i Local – native WOLF ISM7 adapter (beta, read-only by default)",
   "main": "main.js",
   "license": "GPL-3.0-only",
   "engines": {
@@ -31,7 +31,10 @@
     "tools/import-proposal.js",
     "tools/find-ism7.js",
     "docs/DE.md",
-    "tools/audit-write-catalog.py"
+    "tools/audit-write-catalog.py",
+    "docs/ALPHA-REFERENCE.md",
+    "docs/ALPHA-REFERENCE-DE.md",
+    "docs/BETA-TESTPLAN.md"
   ],
   "repository": {
     "type": "git",

@@ -18,3 +18,6 @@ catalog.json
 scan-progress.json
 iobroker-data/
 coverage/
+
+energy-accounting.json
+energy-accounting.json.*.tmp

@@ -12,6 +12,8 @@ about: Report a reproducible installation or polling issue
 
 ## Reproduction and expected result
 
-## Observed result and redacted log excerpt
+## Observed result, sanitized info.supportReport JSON and redacted log excerpt
+
+Generate the report in Admin → Diagnosis. Review before sharing.
 
 Remove passwords, certificates, device identifiers, and personal data.
