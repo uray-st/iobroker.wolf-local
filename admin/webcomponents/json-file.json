@@ -1,0 +1,9 @@
+{
+  "manifestVersion":1,
+  "tag":"wolf-local-json-file",
+  "name":{"de":"Parameterdatei","en":"Parameter file"},
+  "module":"json-file.js",
+  "editsValue":true,
+  "size":{"width":400,"height":110},
+  "settings":{"type":"panel","items":{}}
+}

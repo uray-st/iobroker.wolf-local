@@ -28,3 +28,11 @@ jobs:
       - run: python3 test/cert_setup_test.py
       - run: python3 test/generator_test.py
       - run: python3 test/catalog_test.py
+      - run: npm pack --dry-run --ignore-scripts --json > "${{ runner.temp }}/pack.json"
+      - run: node tools/check-package.js "${{ runner.temp }}/pack.json"
+      - run: npm pack --ignore-scripts --pack-destination "${{ runner.temp }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-package-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/iobroker.wolf-local-*.tgz
+          if-no-files-found: error

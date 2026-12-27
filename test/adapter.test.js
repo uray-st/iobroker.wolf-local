@@ -7,14 +7,14 @@ const path=require('node:path');
 const EventEmitter=require('node:events');
 const M=require('../lib/mapping');
 const P=require('../lib/protocol');
-function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,writeTest=false,overrides={}}={}){
+function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,writeTest=false,find,namespace='wolf-local.0',overrides={}}={}){
   const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
   const W=require('../lib/write-control');
   if(writeTest)points.push(...W.CATALOG.filter(d=>!d.operating).map(d=>({id:d.command===W.COMMAND?W.READ_ID:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:true,scale:0.1})));
   const clients=[];
   class Adapter extends EventEmitter{
-    constructor(){super();this.config=config;this.namespace='wolf-local.0';this.stateSubscriptions=[];this.states=new Map();this.objects=new Map();this.log={info(){},warn(){},error(m){throw Error(m);}};}
+    constructor(){super();this.config=config;this.namespace=namespace;this.stateSubscriptions=[];this.states=new Map();this.objects=new Map();this.log={info(){},warn(){},error(m){throw Error(m);}};}
     async setStateAsync(id,v){this.states.set(id,v);}
     async subscribeStatesAsync(id){this.stateSubscriptions.push(id);}
     async extendObjectAsync(id,obj){this.objects.set(id,obj);}
@@ -43,7 +43,7 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
   }
   const module={exports:{}};
   const certificates={...require('../lib/certificates'),observeServer};
-  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/address-map':require('../lib/address-map'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority') }[id]);
+  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/address-map':require('../lib/address-map'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority'),'./lib/setup':require('../lib/setup'),'./lib/support':require('../lib/support'),'./tools/find-ism7':find||require('../tools/find-ism7'),'node:path':require('node:path') }[id]);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,AbortController,setTimeout,clearTimeout});
   const a=module.exports();a.scheduleFreshness=()=>{};a.schedule=(ms)=>{a.scheduled=ms;};return {a,clients};
 }
@@ -74,13 +74,13 @@ test('Admin tabs expose every saved setting once and keep the connection check o
   const config=require('../admin/jsonConfig.json');
   const {native}=require('../io-package.json');
   assert.equal(config.type,'tabs');
-  assert.deepEqual(Object.keys(config.items),['_connection','_advanced','_control','_expert']);
+  assert.deepEqual(Object.keys(config.items),['_connection','_parameters','_advanced','_control','_expert','_support']);
   const tabs=Object.values(config.items);
   assert.ok(tabs.every(tab=>tab.type==='panel'));
   const fields=tabs.flatMap(tab=>Object.keys(tab.items));
   assert.deepEqual(fields.filter(id=>!id.startsWith('_')).sort(),Object.keys(native).sort());
   const fieldsOnFirstTab=tabs[0].items;
-  assert.deepEqual(Object.keys(fieldsOnFirstTab),['host','password','pfxData','pfxPassphrase','_firstConnection','_readFingerprint','fingerprint','_testConnection']);
+  assert.deepEqual(Object.keys(fieldsOnFirstTab),['_setupIntro','discoverySubnet','_findDevices','host','password','pfxData','pfxPassphrase','_firstConnection','_readFingerprint','fingerprint','_testConnection','discoveryRevision']);
   assert.equal(fieldsOnFirstTab._readFingerprint.useNative,true);
   assert.equal(require('../admin/'+fieldsOnFirstTab.pfxData.webComponent).editsValue,true);
   for (const list of ['encryptedNative','protectedNative']) {
@@ -255,7 +255,7 @@ test('startup log and network errors keep the configured endpoint private', asyn
 });
 
 test('new Adapter command routing preserves direct command and queues one curve write at a time',async()=>{
-  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true,directCurveMaxFlow:40}});
+  const {a,clients}=setup({writeTest:true,overrides:{enableConfirmedWrites:true,enableExperimentalWrites:true,directCurveMaxFlow:40}});
   await a.ready();
   assert.equal(a.states.get('info.writeStatus'),'ready');
   assert.equal(a.objects.get('control.directCurveFlow').common.write,true);
@@ -278,7 +278,7 @@ test('new Adapter command routing preserves direct command and queues one curve 
 });
 
 test('automatic addresses gate commands and are invalidated on reconnect',async()=>{
-  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true}});
+  const {a,clients}=setup({writeTest:true,overrides:{enableConfirmedWrites:true,enableExperimentalWrites:true}});
   await a.ready();
   const status=()=>JSON.parse(a.states.get('info.writeProfiles')).find(p=>p.command==='control.mixerHeatingCorrection');
   assert.equal(status().addressReady,true);
@@ -304,7 +304,7 @@ test('automatic addresses gate commands and are invalidated on reconnect',async(
 });
 
 test('expert access is never granted by saved configuration or a normal ISM7 login',async()=>{
-  const {a,clients}=setup({writeTest:true,overrides:{enableWriteAll:true,expertPassword:'unused-test-value',expertAccess:true}});
+  const {a,clients}=setup({writeTest:true,overrides:{enableConfirmedWrites:true,enableExperimentalWrites:true,expertPassword:'unused-test-value',expertAccess:true}});
   await a.ready();
   assert.equal(a.states.get('info.expertAccess'),false);
   assert.match(a.states.get('info.expertAccessStatus'),/^unsupported/);
@@ -316,4 +316,81 @@ test('expert access is never granted by saved configuration or a normal ISM7 log
   assert.equal(a.objects.get('control.directCurveFlow').common.write,true);
   await a.resetConnection();
   assert.equal(a.states.get('info.expertAccess'),false);
+});
+
+function adminMessage(a,command,message={}){
+  return new Promise(resolve=>a.emit('message',{command,from:'system.adapter.admin.0',message,callback:reply=>resolve(reply.response)}));
+}
+test('Admin discovery uses validated unsaved subnet, preserves host/pin, refreshes options, and is rate limited',async()=>{
+  let finish;
+  const find={...require('../tools/find-ism7'),scan:(subnet,check,signal)=>{
+    assert.equal(subnet,'192.168.1.0/24');assert.equal(signal.aborted,false);
+    return new Promise(resolve=>{finish=resolve;});
+  }};
+  const {a,clients}=setup({find,overrides:{fingerprint:'',discoverySubnet:'192.168.2.0/24'}});
+  await a.ready();
+  assert.match((await adminMessage(a,'findDevices',{subnet:'8.8.8.0/24'})).error,/private/);
+  const first=adminMessage(a,'findDevices',{subnet:'192.168.1.0/24'});
+  assert.match((await adminMessage(a,'findDevices')).error,/läuft/);
+  finish(['192.168.1.44']);
+  const reply=await first;assert.match(reply.result,/192\.168\.1\.44/);
+  assert.deepEqual(Object.keys(reply.native),['discoveryRevision']);
+  const options=await adminMessage(a,'discoveryOptions');
+  assert.ok(options.some(r=>r.value==='192.168.1.44'));
+  assert.equal(clients.length,0);assert.equal(a.config.host,'192.0.2.10');assert.equal(a.config.fingerprint,'');
+  assert.match((await adminMessage(a,'findDevices')).error,/Wartezeit/);
+});
+test('Admin discovery keeps the active TLS session and skips configured and actual endpoints',async()=>{
+ const probes=[];
+ const find={...require('../tools/find-ism7'),probe:async ip=>{probes.push(ip);return true;},scan:async(subnet,check)=>{
+   const found=[];
+   for(const ip of ['192.168.1.10','192.168.1.11','192.168.1.44'])if(await check(ip))found.push(ip);
+   return found;
+ }};
+ const {a,clients}=setup({find,overrides:{host:'192.168.1.10',discoverySubnet:'192.168.1.0/24'}});
+ await a.ready();clients[0].socket.remoteAddress='::ffff:192.168.1.11';
+ const reply=await adminMessage(a,'findDevices');
+ assert.match(reply.result,/192\.168\.1\.11 \(aktuell verbunden\)/);
+ assert.match(reply.result,/192\.168\.1\.44 \(TCP-Kandidat\)/);
+ assert.deepEqual(probes,['192.168.1.44']);assert.equal(clients.length,1);assert.equal(clients[0].closed,false);
+ assert.equal(a.config.fingerprint,'A'.repeat(64));assert.equal(a.config.host,'192.168.1.10');
+ const rows=await adminMessage(a,'discoveryOptions');assert.equal(rows.length,3);
+});
+test('Admin can repair an invalid saved CIDR host without erasing its pin',async()=>{
+ const find={...require('../tools/find-ism7'),pickSubnet:()=> '192.168.68.0/24',scan:async()=>['192.168.68.27']};
+ const {a,clients}=setup({find,overrides:{host:'192.168.68.0/24'}});
+ await assert.rejects(a.ready(),/einzelne ISM7-IP-Adresse/); // mock error logger throws
+ const r=await adminMessage(a,'findDevices',{subnet:''});assert.match(r.result,/192\.168\.68\.27/);
+ assert.equal(a.config.fingerprint,'A'.repeat(64));assert.equal(clients.length,0);
+});
+test('network scan defers reconnect and refuses to start during TLS setup',async()=>{
+ const {a,clients}=setup();await a.ready();
+ a.openingClient=true;assert.match((await adminMessage(a,'findDevices')).error,/Verbindungsaufbau/);a.openingClient=false;
+ await a.resetConnection();a.networkScan=new AbortController();
+ await a.cycle();assert.equal(clients.length,1);assert.equal(a.scheduled,1000);
+ a.networkScan=null;await a.cycle();assert.equal(clients.length,2);
+});
+test('Admin scan review stages mapping, does not change live mapping or native config',async()=>{
+ const {a}=setup();await a.ready();
+ a.scanEnabled=true;a.scan={base:a.points,extra:[{id:'CHA_0x8.extra',bus:'0x8',kind:'number',telegrams:[3]}],results:{'CHA_0x8.extra':'ok'},stats:()=>({remaining:0})};
+ const reply=await adminMessage(a,'reviewMapping');
+ assert.equal(reply.native.autoScan,false);assert.equal(JSON.parse(reply.native.mappingData).points.length,3);
+ assert.equal(a.points.length,2);assert.equal(a.config.mappingData,undefined);
+ a.scanPaused=true;assert.match((await adminMessage(a,'reviewMapping')).error,/Keine aktive/);
+});
+test('Admin diagnosis is stored as copyable JSON, never contains credentials',async()=>{
+ const {a}=setup({overrides:{password:'secret-beta-pass',pfxData:'secret-beta-pfx'}});
+ await a.ready();
+ const reply=await adminMessage(a,'supportReport');
+ assert.match(reply.result,/info.supportReport/);
+ const report=JSON.parse(a.states.get('info.supportReport'));
+ assert.equal(report.stats.validPoints,1);
+ assert.doesNotMatch(JSON.stringify(report),/secret-beta|192\.0\.2\.10|CHA_0x8\.power/);
+});
+test('first-start uploaded mapping works without any local file or unknown data IDs',async()=>{
+ const upload=JSON.stringify({version:1,points:[{id:'CHA_0x8.power',kind:'number',bus:'0x8',telegrams:[1]}]});
+ const {a}=setup({noMapping:true,namespace:'wolf-local.2',overrides:{mappingData:upload}});
+ await a.ready();assert.equal(a.files.dir,'/opt/iobroker/iobroker-data/wolf-local.2');
+ assert.equal(a.states.get('info.validPoints'),1);
+ assert.equal(a.states.get('CHA_0x8.power'),2);
 });
