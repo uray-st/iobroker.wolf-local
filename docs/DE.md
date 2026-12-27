@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – Beta 0.2.0-beta.1
+# Wolf ISM7i Local – Beta 0.2.0-beta.2
 
 Die Beta ist eine Weiterentwicklung der lokal getesteten Alpha 0.1.11.
 Standardmäßig nur lesend. Referenz: CHA-10, ISM7i, BM-2, MM.
@@ -11,7 +11,7 @@ Die sieben stabilen Tage der Alpha sind kein Hardwaretest dieses neuen Pakets.
 3. Betroffene Instanz stoppen und die Beta installieren:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.1.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.2.tgz"
 ```
 
 Die Datei muss im aktuellen Ordner auf dem ioBroker-Host liegen. Alternativ
@@ -29,10 +29,19 @@ Bei alten PKCS#12-Dateien auf Linux Python 3 und OpenSSL 3 bereithalten.
 
 ### Verbindung
 
-- IP eingeben oder eigenes privates /24-Netz speichern und Instanz ohne
-  Fingerabdruck starten. Andere ISM7-Clients vorher beenden.
-- „ISM7i-Kandidaten suchen“ prüft ausschließlich TCP 9092. Kandidaten sind
-  keine bestätigten Geräte. IP manuell eintragen.
+- Einzelne ISM7-IP eingeben oder „ISM7i-Kandidaten suchen“ anklicken.
+  Suchnetz leer lassen = private /24-Netze am ioBroker-Host automatisch
+  erkennen. Bei mehreren nicht eindeutig zuordenbaren Netzen gewünschtes
+  privates /24 separat im Suchnetz-Feld eingeben; vorheriges Speichern
+  ist nicht nötig. Andere ISM7-Clients vorher beenden.
+- Die Suche prüft den konfigurierten TCP-Port (normalerweise 9092). Die
+  eigene laufende Verbindung bleibt bestehen; konfigurierte und tatsächlich
+  verbundene IP werden nicht erneut geprüft. Wiederverbindungen warten,
+  bis die Suche beendet ist. Eine neue Suche ist nach 60 Sekunden möglich.
+- TCP-Kandidaten stehen anschließend im editierbaren IP-Auswahlfeld. IP wählen,
+  dann speichern. Kein automatischer IP-Wechsel; der gespeicherte
+  Fingerabdruck bleibt erhalten. Bei einem anderen Gerät muss dessen
+  Identität unabhängig bestätigt werden, bevor ein anderer Pin vertraut wird.
 - Autorisierte PFX/P12-Datei wählen, optional Dateipasswort eingeben, speichern.
 - Server-Fingerabdruck abrufen, unabhängig bestätigen, Fingerabdruck und
   ISM7-Passwort speichern. Kein automatischer Vertrauensaufbau.

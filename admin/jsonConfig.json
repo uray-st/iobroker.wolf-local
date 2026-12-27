@@ -7,31 +7,37 @@
       "items": {
         "_setupIntro": {
           "type": "staticText",
-          "text": "1. IP wählen (oder eigenes /24-Netz speichern und mit laufender Instanz suchen). 2. Autorisierte Clientdatei und Passwort speichern. 3. Fingerabdruck unabhängig bestätigen. 4. Verbindung prüfen. 5. Tab Parameter öffnen.",
+          "text": "ISM7i-IP eingeben oder suchen. Suchnetz leer lassen = automatische Erkennung am ioBroker-Host. Nur die ausgewählte IP speichern; ein bestätigter Fingerabdruck bleibt unverändert.",
           "sm": 12
         },
         "discoverySubnet": {
           "type": "text",
-          "label": "Eigenes privates IPv4-Netz für Suche, z. B. 192.168.1.0/24",
-          "hidden": "!!data.fingerprint",
+          "label": "Suchnetz (optional; leer = automatisch), z. B. 192.168.68.0/24",
           "sm": 6
         },
         "_findDevices": {
           "type": "sendTo",
-          "label": "ISM7i-Kandidaten suchen (TCP 9092)",
+          "label": "ISM7i-Kandidaten suchen",
           "command": "findDevices",
-          "data": {},
           "showProcess": true,
           "variant": "outlined",
           "sm": 12,
-          "hidden": "!!data.fingerprint",
-          "tooltip": "Netz speichern; alle anderen ISM7-Clients vorher stoppen. Keine Anmeldung und keine automatische IP-Übernahme.",
-          "timeout": 28000
+          "tooltip": "Nur eigenes Netz durchsuchen. Andere ISM7-Clients vorher stoppen. Aktuell konfiguriertes/verbundenes Ziel wird nicht erneut geprüft; kein automatischer Wechsel.",
+          "timeout": 28000,
+          "jsonData": "{\"subnet\":\"${data.discoverySubnet}\"}",
+          "useNative": true
         },
         "host": {
-          "type": "text",
-          "label": "ISM7 IP-Adresse",
-          "sm": 6
+          "type": "autocompleteSendTo",
+          "label": "ISM7 IP-Adresse (einzelne IP auswählen oder eingeben)",
+          "sm": 6,
+          "command": "discoveryOptions",
+          "data": {},
+          "noTranslation": true,
+          "alsoDependsOn": [
+            "discoveryRevision"
+          ],
+          "freeSolo": true
         },
         "password": {
           "type": "password",
@@ -84,6 +90,12 @@
           "data": {},
           "variant": "outlined",
           "icon": "search",
+          "sm": 12
+        },
+        "discoveryRevision": {
+          "type": "text",
+          "label": "Suchstand",
+          "hidden": "true",
           "sm": 12
         }
       }

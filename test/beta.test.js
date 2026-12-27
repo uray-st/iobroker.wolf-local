@@ -61,9 +61,30 @@ test('private network scanner stops scheduling probes after abort',async()=>{
 });
 test('beta package and metadata versions match and no alpha setting is exposed',()=>{
  const pkg=require('../package.json'),io=require('../io-package.json'),admin=require('../admin/jsonConfig.json');
- assert.equal(pkg.version,'0.2.0-beta.1');assert.equal(io.common.version,pkg.version);if(require('node:fs').existsSync(require('node:path').join(__dirname,'../package-lock.json'))){const lock=require('../package-lock.json');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);}
+ assert.equal(pkg.version,'0.2.0-beta.2');assert.equal(io.common.version,pkg.version);if(require('node:fs').existsSync(require('node:path').join(__dirname,'../package-lock.json'))){const lock=require('../package-lock.json');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);}
  assert.equal(io.native.enableConfirmedWrites,false);assert.equal(io.native.enableExperimentalWrites,false);
  assert.equal(Object.hasOwn(io.native,'enableWriteAll'),false);
  assert.equal(admin.items._parameters.items._reviewMapping.useNative,true);
  assert.equal(admin.items._connection.items._findDevices.timeout,28000);
+});
+
+test('automatic search subnet is restricted to actual private /24 interfaces',()=>{
+ const interfaces={lo:[{family:'IPv4',address:'127.0.0.1',netmask:'255.255.255.0',internal:true}],eth0:[{family:'IPv4',address:'192.168.68.12',netmask:'255.255.255.0',internal:false}],wlan0:[{family:4,address:'192.168.68.13',netmask:'255.255.255.0',internal:false}],vpn:[{family:'IPv4',address:'10.3.4.5',netmask:'255.255.0.0',internal:false}]};
+ assert.deepEqual(Find.localSubnets(interfaces),['192.168.68.0/24']);
+ assert.equal(Find.pickSubnet('','',interfaces),'192.168.68.0/24');
+ const multi={...interfaces,other:[{family:4,address:'10.1.2.3',netmask:'255.255.255.0',internal:false}]};
+ assert.equal(Find.pickSubnet('','192.168.68.41',multi),'192.168.68.0/24');
+ assert.equal(Find.pickSubnet('','192.168.68.0/24',multi),'192.168.68.0/24');
+ assert.throws(()=>Find.pickSubnet('','',multi),/Mehrere/);
+ assert.throws(()=>Find.pickSubnet('','',{}),/Kein eindeutiges/);
+ assert.equal(Find.pickSubnet('192.168.068.0/24','',{}),'192.168.68.0/24');
+ assert.throws(()=>Find.pickSubnet('8.8.8.0/24','',interfaces),/private/);
+});
+test('Admin always exposes network scan and an editable candidate selector',()=>{
+ const ui=require('../admin/jsonConfig.json').items._connection.items;
+ assert.equal(ui.discoverySubnet.hidden,undefined);
+ assert.equal(ui._findDevices.hidden,undefined);assert.equal(ui._findDevices.useNative,true);
+ assert.equal(ui.host.type,'autocompleteSendTo');assert.equal(ui.host.freeSolo,true);
+ assert.deepEqual(ui.host.alsoDependsOn,['discoveryRevision']);
+ assert.match(ui._findDevices.jsonData,/data.discoverySubnet/);
 });

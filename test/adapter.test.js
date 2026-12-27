@@ -80,7 +80,7 @@ test('Admin tabs expose every saved setting once and keep the connection check o
   const fields=tabs.flatMap(tab=>Object.keys(tab.items));
   assert.deepEqual(fields.filter(id=>!id.startsWith('_')).sort(),Object.keys(native).sort());
   const fieldsOnFirstTab=tabs[0].items;
-  assert.deepEqual(Object.keys(fieldsOnFirstTab),['_setupIntro','discoverySubnet','_findDevices','host','password','pfxData','pfxPassphrase','_firstConnection','_readFingerprint','fingerprint','_testConnection']);
+  assert.deepEqual(Object.keys(fieldsOnFirstTab),['_setupIntro','discoverySubnet','_findDevices','host','password','pfxData','pfxPassphrase','_firstConnection','_readFingerprint','fingerprint','_testConnection','discoveryRevision']);
   assert.equal(fieldsOnFirstTab._readFingerprint.useNative,true);
   assert.equal(require('../admin/'+fieldsOnFirstTab.pfxData.webComponent).editsValue,true);
   for (const list of ['encryptedNative','protectedNative']) {
@@ -321,24 +321,54 @@ test('expert access is never granted by saved configuration or a normal ISM7 log
 function adminMessage(a,command,message={}){
   return new Promise(resolve=>a.emit('message',{command,from:'system.adapter.admin.0',message,callback:reply=>resolve(reply.response)}));
 }
-test('Admin discovery uses saved subnet only, refuses concurrent scan and never changes host',async()=>{
+test('Admin discovery uses validated unsaved subnet, preserves host/pin, refreshes options, and is rate limited',async()=>{
   let finish;
-  const find={targets:require('../tools/find-ism7').targets,scan:(subnet,check,signal)=>{
+  const find={...require('../tools/find-ism7'),scan:(subnet,check,signal)=>{
     assert.equal(subnet,'192.168.1.0/24');assert.equal(signal.aborted,false);
     return new Promise(resolve=>{finish=resolve;});
   }};
-  const {a,clients}=setup({find,overrides:{fingerprint:'',discoverySubnet:'192.168.1.0/24'}});
+  const {a,clients}=setup({find,overrides:{fingerprint:'',discoverySubnet:'192.168.2.0/24'}});
   await a.ready();
-  const first=adminMessage(a,'findDevices',{subnet:'8.8.8.0/24'});
+  assert.match((await adminMessage(a,'findDevices',{subnet:'8.8.8.0/24'})).error,/private/);
+  const first=adminMessage(a,'findDevices',{subnet:'192.168.1.0/24'});
   assert.match((await adminMessage(a,'findDevices')).error,/läuft/);
   finish(['192.168.1.44']);
-  assert.match((await first).result,/192\.168\.1\.44/);
-  assert.equal(clients.length,0);assert.equal(a.config.host,'192.0.2.10');
+  const reply=await first;assert.match(reply.result,/192\.168\.1\.44/);
+  assert.deepEqual(Object.keys(reply.native),['discoveryRevision']);
+  const options=await adminMessage(a,'discoveryOptions');
+  assert.ok(options.some(r=>r.value==='192.168.1.44'));
+  assert.equal(clients.length,0);assert.equal(a.config.host,'192.0.2.10');assert.equal(a.config.fingerprint,'');
   assert.match((await adminMessage(a,'findDevices')).error,/Wartezeit/);
 });
-test('Admin discovery cannot scan while a session is active',async()=>{
- const {a}=setup();await a.ready();
- assert.match((await adminMessage(a,'findDevices')).error,/Ersteinrichtung/);
+test('Admin discovery keeps the active TLS session and skips configured and actual endpoints',async()=>{
+ const probes=[];
+ const find={...require('../tools/find-ism7'),probe:async ip=>{probes.push(ip);return true;},scan:async(subnet,check)=>{
+   const found=[];
+   for(const ip of ['192.168.1.10','192.168.1.11','192.168.1.44'])if(await check(ip))found.push(ip);
+   return found;
+ }};
+ const {a,clients}=setup({find,overrides:{host:'192.168.1.10',discoverySubnet:'192.168.1.0/24'}});
+ await a.ready();clients[0].socket.remoteAddress='::ffff:192.168.1.11';
+ const reply=await adminMessage(a,'findDevices');
+ assert.match(reply.result,/192\.168\.1\.11 \(aktuell verbunden\)/);
+ assert.match(reply.result,/192\.168\.1\.44 \(TCP-Kandidat\)/);
+ assert.deepEqual(probes,['192.168.1.44']);assert.equal(clients.length,1);assert.equal(clients[0].closed,false);
+ assert.equal(a.config.fingerprint,'A'.repeat(64));assert.equal(a.config.host,'192.168.1.10');
+ const rows=await adminMessage(a,'discoveryOptions');assert.equal(rows.length,3);
+});
+test('Admin can repair an invalid saved CIDR host without erasing its pin',async()=>{
+ const find={...require('../tools/find-ism7'),pickSubnet:()=> '192.168.68.0/24',scan:async()=>['192.168.68.27']};
+ const {a,clients}=setup({find,overrides:{host:'192.168.68.0/24'}});
+ await assert.rejects(a.ready(),/einzelne ISM7-IP-Adresse/); // mock error logger throws
+ const r=await adminMessage(a,'findDevices',{subnet:''});assert.match(r.result,/192\.168\.68\.27/);
+ assert.equal(a.config.fingerprint,'A'.repeat(64));assert.equal(clients.length,0);
+});
+test('network scan defers reconnect and refuses to start during TLS setup',async()=>{
+ const {a,clients}=setup();await a.ready();
+ a.openingClient=true;assert.match((await adminMessage(a,'findDevices')).error,/Verbindungsaufbau/);a.openingClient=false;
+ await a.resetConnection();a.networkScan=new AbortController();
+ await a.cycle();assert.equal(clients.length,1);assert.equal(a.scheduled,1000);
+ a.networkScan=null;await a.cycle();assert.equal(clients.length,2);
 });
 test('Admin scan review stages mapping, does not change live mapping or native config',async()=>{
  const {a}=setup();await a.ready();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-beta.2 – beta candidate
+- Always expose the network search, including existing pinned installations. Auto-detect the private /24 on the ioBroker host or accept an explicit unsaved private /24.
+- Show discovered TCP candidates in an editable Admin IP dropdown; refresh only after explicit scan. Keep the saved server pin and host unchanged until the user selects and saves.
+- Exclude configured and connected addresses from probes, defer reconnect during search, reject CIDR as an ISM7 host. No change to write access.
+
 ## 0.2.0-beta.1 – beta candidate
 - Admin-guided bounded ISM7 search and JSON mapping/catalog import, scanned mapping staged for review; no automatic activation.
 - Separate frozen 22 reference-tested and 12 experimental write groups; old alpha consent ignored, both groups default off.

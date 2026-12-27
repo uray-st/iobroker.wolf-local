@@ -76,6 +76,7 @@ class WolfLocal extends utils.Adapter {
     this.diagnosticValues=Object.create(null);
     this.on('message', message => {
       if (message?.command === 'findDevices') return this.findDevices(message);
+      if (message?.command === 'discoveryOptions') return this.discoveryOptions(message);
       if (message?.command === 'reviewMapping') return this.reviewMapping(message);
       if (message?.command === 'supportReport') return this.supportReport(message);
       if (message?.command === 'readFingerprint') return this.readFingerprint(message);
@@ -92,16 +93,43 @@ class WolfLocal extends utils.Adapter {
   adminRequest(message){
     return !this.stopping&&typeof message?.from==='string'&&/^system\.adapter\.admin\.\d+$/.test(message.from)&&!!message.callback;
   }
+  discoveryOptions(message){
+    if(!this.adminRequest(message))return;
+    const rows=[...(this.discoveryCandidates||[])];
+    const current=this.config.host;
+    if(typeof current==='string'&&current&&!current.includes('/')&&!rows.some(r=>r.value===current))
+      rows.unshift({value:current,label:current+' (gespeichert)',noTranslation:true});
+    this.sendTo(message.from,message.command,rows,message.callback);
+  }
   async findDevices(message){
     if(!this.adminRequest(message))return;
     const reply=response=>this.sendTo(message.from,message.command,response,message.callback);
-    if(!this.waitingForPin||this.client||this.certificateProbe)return reply({error:'Netzsuche nur bei der Ersteinrichtung ohne aktive Verbindung oder Zertifikatsprüfung verfügbar.'});
+    if(this.certificateProbe||this.openingClient)return reply({error:'Zertifikat oder Verbindung wird gerade geprüft. Bitte erneut suchen, wenn der Verbindungsaufbau beendet ist.'});
     if(this.networkScan||Date.now()<(this.networkScanAfter||0))return reply({error:'Netzsuche läuft oder ist noch in der Wartezeit (60 Sekunden).'});
-    try{Find.targets(this.config.discoverySubnet);}catch(e){return reply({error:e.message});}
+    let subnet;
+    try{
+      // Explicit Admin form input is permitted only as a validated private /24.
+      const requested=message.message?.subnet??this.config.discoverySubnet??'';
+      subnet=Find.pickSubnet(requested,this.config.host);
+    }catch(e){return reply({error:e.message});}
+    const client=this.client,remote=client?.socket?.remoteAddress?.replace(/^::ffff:/i,'');
+    // Keep an existing session alive and never TCP-probe its endpoint.
+    // The configured address is also excluded during an interrupted session;
+    // a reconnect is deferred until the search has ended.
+    const excluded=new Set([this.config.host,remote].filter(ip=>Find.subnetOf(ip)));
+    const port=Number.isInteger(this.config.port)&&this.config.port>=1&&this.config.port<=65535?this.config.port:9092;
     this.networkScan=new AbortController();
     try{
-      const candidates=await Find.scan(this.config.discoverySubnet,ip=>Find.probe(ip,9092,350),this.networkScan.signal);
-      if(!this.stopping)reply({result:(candidates.length?candidates.join('\n'):'Keine TCP-Kandidaten gefunden.')+'\nNur Port 9092 geprüft; Identität nicht bestätigt. IP manuell auswählen und Zertifikat prüfen.'});
+      const candidates=await Find.scan(subnet,ip=>excluded.has(ip)?false:Find.probe(ip,port,350),this.networkScan.signal);
+      if(this.stopping)return;
+      const active=!!(client&&!client.closed&&!client.socket?.destroyed&&client.sid&&client.tlsVerified);
+      const rows=candidates.filter(ip=>!excluded.has(ip)&&Find.subnetOf(ip)===subnet).map(ip=>({value:ip,label:ip+' (TCP-Kandidat)',noTranslation:true}));
+      for(const ip of excluded)if(Find.subnetOf(ip)===subnet&&!rows.some(r=>r.value===ip)){
+        rows.unshift({value:ip,label:ip+(active&&(remote===ip||!remote&&this.config.host===ip)?' (aktuell verbunden)':' (gespeichert, nicht erneut geprüft)'),noTranslation:true});
+      }
+      this.discoveryCandidates=rows;
+      reply({native:{discoveryRevision:String(Date.now())},
+        result:'Suchnetz: '+subnet+'; TCP-Port '+port+'\n'+(rows.length?rows.map(r=>r.label).join('\n'):'Keine TCP-Kandidaten gefunden.')+'\nIP im Auswahlfeld wählen und speichern. Der Fingerabdruck bleibt unverändert. TCP-Kandidaten sind keine bestätigten Geräte.'});
     }catch{if(!this.stopping)reply({error:'Netzsuche fehlgeschlagen.'});}
     finally{this.networkScan=null;this.networkScanAfter=Date.now()+60000;}
   }
@@ -227,7 +255,7 @@ class WolfLocal extends utils.Adapter {
         }
       }
       if(!this.config.password)throw Error('ISM7-Passwort fehlt');
-      if(!this.config.host||!Number.isInteger(this.config.port)||this.config.port<1||this.config.port>65535)throw Error('Ungültige Verbindungseinstellungen');
+      if(typeof this.config.host!=='string'||!this.config.host.trim()||this.config.host.includes('/')||!Number.isInteger(this.config.port)||this.config.port<1||this.config.port>65535)throw Error('Ungültige Verbindungseinstellungen: einzelne ISM7-IP-Adresse (kein /24-Netz) und gültigen Port eingeben');
       serverFingerprint(this.config.fingerprint);
       this.interval=Math.min(300,Math.max(30,Number(this.config.interval)||60))*1000;
       this.retryInitial=Math.min(120,Math.max(10,Number(this.config.reconnectInitial)||10))*1000;
@@ -634,8 +662,13 @@ class WolfLocal extends utils.Adapter {
       this.fullPoll=true;await this.flushPush();
       if(this.stopping)return;
       if(!this.client||this.client.closed){
-        await this.info('pushActive',false);await this.info('pushBundles',0);
-        await this.openClient();
+        // No reconnect or new TLS session during the network search.
+        if(this.networkScan){this.schedule(1000);return;}
+        this.openingClient=true;
+        try{
+          await this.info('pushActive',false);await this.info('pushBundles',0);
+          await this.openClient();
+        }finally{this.openingClient=false;}
       }
       if(this.inventoryOnly){
         // No parameter requests are sent until the user supplies a valid mapping.

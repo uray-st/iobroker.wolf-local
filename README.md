@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.1
+# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.2
 
 Local, read-only by default WOLF ISM7i integration for ioBroker. This is a
 **beta candidate**, not a stable release. The reference installation is a
@@ -38,7 +38,7 @@ instance configuration, certificate, mapping and scan files. Stop the instance.
 On the ioBroker host, from the folder containing the package:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.1.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.2.tgz"
 ```
 
 From source, run `npm ci --ignore-scripts`, `npm test` and
@@ -48,10 +48,16 @@ The release workflow can publish a GitHub prerelease and optionally npm's
 
 ## Admin setup (read-only first)
 
-1. Under Connection, enter the ISM7 IP or save your own private IPv4 /24 and
-   start the instance without a pin. Stop other ISM7 clients before clicking
-   the network search. It finds open TCP 9092 candidates only (not verified
-   devices); enter the correct IP manually and save. No automatic trust.
+1. Under Connection, enter the individual ISM7 IP or click the network
+   search. Leave the search network empty for automatic private /24 detection
+   on the ioBroker host; if multiple interfaces are ambiguous, enter the
+   desired private /24 manually (unsaved form input is accepted). Stop other
+   ISM7 clients before scanning. The adapter leaves its own active session
+   intact, skips the configured and connected endpoints, and defers reconnects
+   during discovery. TCP candidates on the configured port (default 9092)
+   appear in the editable IP dropdown. Select the intended address and save.
+   Candidates are not confirmed identities. The trusted pin is not changed;
+   a different device must be independently verified before trusting it.
 2. Select your authorized PFX/P12 file and its passphrase, save and start.
    Request the server fingerprint at the saved endpoint; confirm it independently
    before saving it with the module password. Connection test uses the running

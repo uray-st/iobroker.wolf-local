@@ -1,4 +1,4 @@
-# Beta-Abnahme 0.2.0-beta.1
+# Beta-Abnahme 0.2.0-beta.2
 
 Lokale automatisierte Tests prüfen Protokoll/Mock-Adapter, Konfiguration,
 Schreibschutz, Zertifikatsprüfung, Setup, Diagnose und Instanzpfade. Sie
@@ -14,8 +14,14 @@ ersetzen einen realen Admin-Browser, ioBroker-Controller und ISM7 nicht.
   während Start, Netzfehler oder ungefragter Zustandsänderung.
 - [ ] Admin in HTTPS öffnen, alle sechs Tabs darstellen; JSON-Import und
   Zertifikatsfeld laden, Fehlermeldungen, Änderung/Speichern/Entfernen prüfen.
-- [ ] Auf isolierter Testinstanz ohne verbundenes ISM7 die private Netzsuche
-  starten, Kandidaten manuell wählen. Keine zweite Verbindung zum gleichen ISM7.
+- [ ] Bei bestehendem gespeicherten Fingerabdruck: Netzsuche sichtbar.
+  Suchnetz leer lassen; automatisch erkannten /24-Bereich und Kandidatenliste
+  überprüfen. Aktueller Endpunkt wird nicht erneut geprüft; bestehende
+  Verbindung bleibt erhalten. Kandidaten im IP-Auswahlfeld wählen, speichern.
+  Pin bleibt unverändert. Mehrere lokale /24-Netze/kein /24: manuelle Eingabe.
+- [ ] Bei fehlerhafter IP (z. B. CIDR im IP-Feld) ohne Löschen des Pins suchen;
+  korrekte einzelne Adresse auswählen. Keine Verbindungsversuche während des
+  Suchlaufs; anschließend reguläre Verbindung prüfen.
 - [ ] Autorisiertes Zertifikat mit unabhängig überprüftem Pin; fehlender/falscher
   Pin, unterbrochene Verbindung, Neustart und Wiederverbindung ausprobieren.
 - [ ] Mapping-Upload, Dateifallback, unbekannte Topologie, fehlendes Mapping,
