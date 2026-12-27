@@ -16,11 +16,11 @@ function probe(host,port=9092,timeout=500){
     socket.setTimeout(timeout,()=>finish(false));socket.once('error',()=>finish(false));socket.once('connect',()=>finish(true));socket.once('close',()=>finish(false));
   });
 }
-async function scan(cidr,check=probe){
+async function scan(cidr,check=probe,signal){
   const ips=targets(cidr),found=[];let index=0;
   // Only 4 concurrent connection attempts; no credentials or protocol messages.
   await Promise.all(Array.from({length:4},async()=>{
-    while(index<ips.length){const ip=ips[index++];if(await check(ip))found.push(ip);}
+    while(index<ips.length&&!signal?.aborted){const ip=ips[index++];if(await check(ip))found.push(ip);}
   }));
   return found.sort((a,b)=>Number(a.split('.').at(-1))-Number(b.split('.').at(-1)));
 }

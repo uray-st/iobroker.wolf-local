@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const W=require('../lib/write-control');
 const P=require('../lib/protocol');
 const point={id:W.READ_ID,parameterId:340028,bus:'0x35',kind:'number',telegrams:[10165],signed:true,scale:0.1,offset:0};
-const cfg={enableWriteAll:true};
+const cfg={enableConfirmedWrites:true,enableExperimentalWrites:true};
 function mock({old=0,control=1,mode=9,actual=0.5,badRead=false,failWrite=false}={}){
   const c={writes:[],polls:0,async discover(){return [{bus:'0x35',deviceId:'0x20'}];},
     async poll(bs,cb){

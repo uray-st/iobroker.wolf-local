@@ -9,6 +9,9 @@ const W=require('./lib/write-control');
 const A=require('./lib/address-map');
 const {Scan}=require('./lib/scan');
 const {Priority,Freshness,intervals}=require('./lib/priority');
+const Setup=require('./lib/setup');
+const Support=require('./lib/support');
+const Find=require('./tools/find-ism7');
 
 const diagnostics=[
   ['mode','string','Betriebsmodus','text','initializing'],
@@ -70,29 +73,70 @@ class WolfLocal extends utils.Adapter {
     super({...options,name:'wolf-local'});
     this.on('ready',()=>this.ready());
     this.on('stateChange',(id,state)=>{this.acceptWrite(id,state).catch(e=>this.log.warn(this.safeError(e)));});
+    this.diagnosticValues=Object.create(null);
     this.on('message', message => {
+      if (message?.command === 'findDevices') return this.findDevices(message);
+      if (message?.command === 'reviewMapping') return this.reviewMapping(message);
+      if (message?.command === 'supportReport') return this.supportReport(message);
       if (message?.command === 'readFingerprint') return this.readFingerprint(message);
       this.reportConnectionTest(message);
     });
     this.on('unload',cb=>{
       this.stopping=true;clearTimeout(this.timer);clearTimeout(this.pushTimer);clearTimeout(this.freshnessTimer);
       this.pushQueue?.clear();this.client?.close();
-      this.certificateProbe?.abort();
+      this.certificateProbe?.abort();this.networkScan?.abort();
       Promise.allSettled([this.setStateAsync('info.connection',false,true),this.setStateAsync('info.pushActive',false,true)]).finally(cb);
     });
   }
-  async info(id,value){if(!this.stopping)await this.setStateAsync('info.'+id,value,true);}
+  async info(id,value){if(!this.stopping){this.diagnosticValues[id]=value;await this.setStateAsync('info.'+id,value,true);}}
+  adminRequest(message){
+    return !this.stopping&&typeof message?.from==='string'&&/^system\.adapter\.admin\.\d+$/.test(message.from)&&!!message.callback;
+  }
+  async findDevices(message){
+    if(!this.adminRequest(message))return;
+    const reply=response=>this.sendTo(message.from,message.command,response,message.callback);
+    if(!this.waitingForPin||this.client||this.certificateProbe)return reply({error:'Netzsuche nur bei der Ersteinrichtung ohne aktive Verbindung oder Zertifikatsprüfung verfügbar.'});
+    if(this.networkScan||Date.now()<(this.networkScanAfter||0))return reply({error:'Netzsuche läuft oder ist noch in der Wartezeit (60 Sekunden).'});
+    try{Find.targets(this.config.discoverySubnet);}catch(e){return reply({error:e.message});}
+    this.networkScan=new AbortController();
+    try{
+      const candidates=await Find.scan(this.config.discoverySubnet,ip=>Find.probe(ip,9092,350),this.networkScan.signal);
+      if(!this.stopping)reply({result:(candidates.length?candidates.join('\n'):'Keine TCP-Kandidaten gefunden.')+'\nNur Port 9092 geprüft; Identität nicht bestätigt. IP manuell auswählen und Zertifikat prüfen.'});
+    }catch{if(!this.stopping)reply({error:'Netzsuche fehlgeschlagen.'});}
+    finally{this.networkScan=null;this.networkScanAfter=Date.now()+60000;}
+  }
+  reviewMapping(message){
+    if(!this.adminRequest(message))return;
+    const reply=response=>this.sendTo(message.from,message.command,response,message.callback);
+    try{
+      if(!this.scanEnabled||this.scanPaused)throw Error('Keine aktive, erfolgreich abgeschlossene Parameterprüfung verfügbar');
+      const mappingData=Setup.reviewed(this.scan);
+      reply({native:{mappingData,autoScan:false,useMapping:true},result:'Geprüfter Vorschlag in die Admin-Einstellungen übernommen: '+JSON.parse(mappingData).points.length+' Parameter. Erst nach Prüfen, Speichern und Neustart aktiv; bisherige Datei bleibt unverändert.'});
+    }catch(e){reply({error:e.message});}
+  }
+  async supportReport(message){
+    if(!this.adminRequest(message))return;
+    let unavailable=[];
+    try{const ids=new Set(JSON.parse(this.diagnosticValues.unavailableList||'[]'));unavailable=(this.points||[]).filter(p=>ids.has(p.id)).map(p=>p.parameterId);}catch{}
+    const report=Support.report(this.diagnosticValues,this.detectedDevices,this.config,unavailable);
+    const output=JSON.stringify(report,null,2);
+    try{
+      await this.extendObjectAsync('info.supportReport',{type:'state',common:{name:'Bereinigter Diagnosebericht',type:'string',role:'json',read:true,write:false},native:{}});
+      await this.info('supportReport',output);
+      if(!this.stopping)this.sendTo(message.from,message.command,{result:'Diagnosebericht erstellt. Unter info.supportReport kopieren.\n'+output},message.callback);
+    }catch{if(!this.stopping)this.sendTo(message.from,message.command,{error:'Diagnosebericht konnte nicht gespeichert werden.'},message.callback);}
+  }
   async readFingerprint(message) {
-    if (!message.callback || typeof message.from !== 'string' || this.stopping) return;
+    if (!this.adminRequest(message)) return;
     const reply = response => this.sendTo(message.from, message.command, response, message.callback);
     if (!this.waitingForPin || this.config.fingerprint || this.client) {
       return reply({error: 'Die Abfrage ist nur bei leerem, gespeichertem Fingerabdruck möglich.'});
     }
-    if (this.certificateProbe) return reply({error: 'Die Abfrage läuft bereits.'});
+    if (this.certificateProbe || this.networkScan) return reply({error: 'Die Abfrage oder Netzsuche läuft bereits.'});
     this.certificateProbe = new AbortController();
     try {
       // Only the saved instance configuration can select an address or client identity.
-      const {fingerprint} = await observeServer(this.config, this.certificateProbe.signal);
+      const {fingerprint} = await observeServer({...this.config,pfxPath:this.files.pfx}, this.certificateProbe.signal);
       if (this.stopping) return;
       const display = fingerprint.match(/../g).join(':');
       reply({
@@ -106,7 +150,7 @@ class WolfLocal extends utils.Adapter {
     }
   }
   reportConnectionTest(message) {
-    if(message?.command!=='testConnection'||typeof message.from!=='string'||!message.callback)return;
+    if(message?.command!=='testConnection'||!this.adminRequest(message))return;
     if (this.waitingForPin) {
       return this.sendTo(message.from, message.command, {
         error: 'Zuerst den Server-Fingerabdruck abrufen, prüfen und speichern.'
@@ -165,6 +209,7 @@ class WolfLocal extends utils.Adapter {
   async ready(){
     try{
       await this.info('connection',false);
+      this.files=Setup.paths(this.namespace,this.config);
       if (!this.config.fingerprint) {
         this.waitingForPin = true;
         this.log.info('Ersteinrichtung im Admin unter Verbindung abschließen. Server-Fingerabdruck fehlt.');
@@ -173,8 +218,7 @@ class WolfLocal extends utils.Adapter {
       if(this.config.useMapping===false){
         this.points=M.validate(protocol.points(this.config.points).map(p=>({...p,kind:'number',telegrams:[p.number]})));
       }else{
-        const file=this.config.mappingPath||'/opt/iobroker/iobroker-data/wolf-local/mapping.json';
-        try{this.points=M.validate(JSON.parse(fs.readFileSync(file,'utf8')).points);}
+        try{this.points=Setup.load(this.config,'mappingData',this.files.mapping,fs.readFileSync).points;}
         catch(e){
           if(e.code!=='ENOENT'||this.config.discoverDevices===false)throw e;
           // New installs can discover physical devices before a mapping exists.
@@ -253,6 +297,7 @@ class WolfLocal extends utils.Adapter {
       if(!this.stopping)await this.cycle();
     }catch(e){
       this.startupError=this.safeError(e);
+      this.diagnosticValues.connectionStatus='blocked';this.diagnosticValues.lastError=this.startupError;
       this.log.error(`Konfiguration/Start fehlgeschlagen: ${this.startupError}`);
     }
   }
@@ -392,7 +437,7 @@ class WolfLocal extends utils.Adapter {
     this.attemptCount++;await this.info('connectionAttempts',this.attemptCount);
     await this.info('connectionStatus','connecting');await this.info('nextRetry',0);
     this.log.info('Verbindungsversuch '+this.attemptCount+' zum ISM7i');
-    const c=new Client(this.config,()=>{
+    const c=new Client({...this.config,pfxPath:this.files.pfx},()=>{
       if(!this.stopping&&this.client===c){
         this.pushQueue.clear();
         this.info('connection',false).catch(()=>{});
@@ -442,9 +487,15 @@ class WolfLocal extends utils.Adapter {
     if(!this.detectedDevices?.length){await this.info('scanStatus','waiting: device discovery');return;}
     if(!this.scan){
       try{
-        const dir='/opt/iobroker/iobroker-data/wolf-local';
-        const catalog=JSON.parse(fs.readFileSync(this.config.catalogPath||dir+'/catalog.json','utf8'));
-        this.scan=new Scan(catalog,this.detectedDevices,this.points,dir+'/scan-progress.json',dir+'/mapping-proposed.json',this.config.mappingPath||dir+'/mapping.json');
+        const files=this.files;
+        // Never allow scan output to replace input files (including a catalog
+        // or certificate that was assigned a custom path).
+        const resolve=require('node:path').resolve;
+        if([files.mapping,files.catalog,files.pfx].some(p=>[files.progress,files.proposal].some(q=>resolve(p)===resolve(q))))
+          throw Error('Scan-Ausgabe kollidiert mit einer Eingabedatei');
+        const catalog=Setup.load(this.config,'catalogData',files.catalog,fs.readFileSync);
+        fs.mkdirSync(files.dir,{recursive:true,mode:0o750});
+        this.scan=new Scan(catalog,this.detectedDevices,this.points,files.progress,files.proposal,files.mapping);
         this.scan.save();await this.scanStats();
       }catch(e){this.scanPaused=true;await this.info('scanStatus','paused: '+this.safeError(e));this.log.warn('Parameterprüfung: '+this.safeError(e));return;}
     }

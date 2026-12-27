@@ -1,14 +1,14 @@
 {
   "common": {
     "name": "wolf-local",
-    "version": "0.1.11",
+    "version": "0.2.0-beta.1",
     "titleLang": {
       "en": "Wolf ISM7i Local",
       "de": "Wolf ISM7i Local"
     },
     "desc": {
-      "en": "Experimental ISM7 connection with optional limited write access",
-      "de": "Experimentelle ISM7-Verbindung mit optionalem begrenztem Schreibzugriff"
+      "en": "Local ISM7 connection (public beta, read-only by default)",
+      "de": "Lokale ISM7-Verbindung (öffentliche Beta, standardmäßig nur lesend)"
     },
     "authors": [
       "wolf-local contributors"
@@ -44,7 +44,9 @@
   "protectedNative": [
     "password",
     "pfxData",
-    "pfxPassphrase"
+    "pfxPassphrase",
+    "mappingData",
+    "catalogData"
   ],
   "native": {
     "host": "",
@@ -52,17 +54,17 @@
     "password": "",
     "fingerprint": "",
     "pfxData": "",
-    "pfxPath": "/opt/iobroker/iobroker-data/wolf-local/client.pfx",
+    "pfxPath": "",
     "pfxPassphrase": "",
     "interval": 60,
     "points": "[{\"id\":\"raw.BM-2_0x35.Info_10179\",\"bus\":\"0x35\",\"number\":10179}]",
     "useMapping": true,
-    "mappingPath": "/opt/iobroker/iobroker-data/wolf-local/mapping.json",
+    "mappingPath": "",
     "enablePush": true,
     "pushInterval": 15,
     "discoverDevices": true,
     "autoScan": false,
-    "catalogPath": "/opt/iobroker/iobroker-data/wolf-local/catalog.json",
+    "catalogPath": "",
     "connectTimeout": 30,
     "responseTimeout": 25,
     "reconnectInitial": 10,
@@ -77,7 +79,11 @@
     "priorityBatchLimit": 12,
     "directCurveMaxFlow": 0,
     "mixerCurveMaxFlow": 0,
-    "enableWriteAll": false
+    "discoverySubnet": "",
+    "mappingData": "",
+    "catalogData": "",
+    "enableConfirmedWrites": false,
+    "enableExperimentalWrites": false
   },
   "instanceObjects": [
     {
