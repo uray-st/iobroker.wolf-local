@@ -1,7 +1,7 @@
 {
   "common": {
     "name": "wolf-local",
-    "version": "0.2.0-beta.2",
+    "version": "0.2.0-beta.3",
     "titleLang": {
       "en": "Wolf ISM7i Local",
       "de": "Wolf ISM7i Local"

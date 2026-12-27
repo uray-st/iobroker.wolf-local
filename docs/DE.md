@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – Beta 0.2.0-beta.2
+# Wolf ISM7i Local – Beta 0.2.0-beta.3
 
 Die Beta ist eine Weiterentwicklung der lokal getesteten Alpha 0.1.11.
 Standardmäßig nur lesend. Referenz: CHA-10, ISM7i, BM-2, MM.
@@ -11,7 +11,7 @@ Die sieben stabilen Tage der Alpha sind kein Hardwaretest dieses neuen Pakets.
 3. Betroffene Instanz stoppen und die Beta installieren:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.2.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.3.tgz"
 ```
 
 Die Datei muss im aktuellen Ordner auf dem ioBroker-Host liegen. Alternativ
@@ -79,6 +79,34 @@ Pflicht. Keine automatischen Schreibwiederholungen. Fachmann- und
 Schutzparameter bleiben gesperrt. Die genauen Parametergrenzen und PTIDs
 stehen in der [historischen technischen Referenz](ALPHA-REFERENCE.md)
 (deren frühere Freigaberegeln und Installation sind überholt).
+
+### Berechnete Werte (COP und Arbeitszahlen)
+
+Unter `wolf-local.0.calculated` (Berechnete Werte) werden die Ergebnisse
+automatisch angelegt. COP aus thermischer und elektrischer Leistung; Strom
+und Wärme in kWh für heute, gestern, vorgestern, Kalenderwoche (Montag),
+die letzten sieben abgeschlossenen Tage, Monat, Heizsaison ab 1. Juli sowie
+Gesamt. AZ/JAZ = Summe Wärme geteilt durch Summe Strom.
+
+Positive, fortgeschriebene Hardware-Tagesenergiezähler der CHA haben Vorrang;
+bei 0/null oder fehlenden Zählern wird aus den aktuellen Leistungen
+`Aktuelle_Sekundaerleistung` und `Leistungsaufnahme_(WP___EHZ)` gerechnet.
+Zwischen Hardware-Fortschritten wird nur der berechnete Rest seit dem letzten
+Zählerstand ergänzt. Keine doppelte Zählung. Negative Wärme beim Abtauen
+wird berücksichtigt; Messlücken über drei Minuten sowie Ausfälle und
+Neustart-Lücken werden nicht aufgefüllt. Unbekannte Werte bleiben null.
+`Quelle_Strom`, `Quelle_Waerme` und `Erfasste_Stunden_Heute` zeigen die
+Datenbasis. Werte sind Schätzungen, kein geeichter Stromzähler.
+
+Archiv im Instanzordner `energy-accounting.json` (Instanz 0:
+`/opt/iobroker/iobroker-data/wolf-local/energy-accounting.json`).
+Atomare Speicherung bis zu einmal pro Minute sowie beim regulären Beenden.
+Bei hartem Stromausfall kann die letzte Minute fehlen. Ein defektes Archiv
+wird nicht automatisch überschrieben. Kalendergrenzen folgen der unter
+`Zeitzone` angezeigten Host-Zeitzone. JAZ der Heizsaison beginnt jeden
+1. Juli neu; Gesamt bleibt erhalten. Alte Tage (>400) werden in die
+Gesamtsumme verdichtet. Bisherige Skript-Historien werden nicht automatisch
+importiert; Tages-HW-Zähler können bereits erfasste Tagesenergie liefern.
 
 ### Diagnose
 

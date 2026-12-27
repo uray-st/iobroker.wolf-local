@@ -1,4 +1,4 @@
-# Beta-Abnahme 0.2.0-beta.2
+# Beta-Abnahme 0.2.0-beta.3
 
 Lokale automatisierte Tests prüfen Protokoll/Mock-Adapter, Konfiguration,
 Schreibschutz, Zertifikatsprüfung, Setup, Diagnose und Instanzpfade. Sie
@@ -31,6 +31,11 @@ ersetzen einen realen Admin-Browser, ioBroker-Controller und ISM7 nicht.
 - [ ] Nur bei Bedarf und geeigneter Anlage bestätigte Schreibprofile ausdrücklich
   freigeben, höchstens vereinbarte reversible Befehle, Rücklesung und
   Wiederherstellung kontrollieren. Experimentelle Freigabe auslassen.
+- [ ] Berechnete Werte: Ordner `calculated`, COP reagiert bei neuen
+  Leistungen. Bei 0/null Hardware-Tagesregistern werden Strom/Wärme berechnet.
+  Teilwerte, Zeitzone, Quelle und Zeit seit Beginn kontrollieren. Neustart
+  behält Energie und startet mit frischer Leistung, keine Aufsummierung
+  während Verbindungsausfall. Abschaltung mit intakter Archivdatei prüfen.
 - [ ] Mindestens 48–72 Stunden Beta-Lesebetrieb beobachten; Reconnect und Wertealter.
 - [ ] Zweite Instanz mit einem separaten ISM7 oder Testfixture: Pfade und Scan-Dateien
   getrennt; keine konkurrierende Verbindung zum vorhandenen physischen ISM7.

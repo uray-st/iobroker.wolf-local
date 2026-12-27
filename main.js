@@ -11,6 +11,7 @@ const {Scan}=require('./lib/scan');
 const {Priority,Freshness,intervals}=require('./lib/priority');
 const Setup=require('./lib/setup');
 const Support=require('./lib/support');
+const Energy=require('./lib/energy');
 const Find=require('./tools/find-ism7');
 
 const diagnostics=[
@@ -86,6 +87,7 @@ class WolfLocal extends utils.Adapter {
       this.stopping=true;clearTimeout(this.timer);clearTimeout(this.pushTimer);clearTimeout(this.freshnessTimer);
       this.pushQueue?.clear();this.client?.close();
       this.certificateProbe?.abort();this.networkScan?.abort();
+      this.energy?.resetSamples();this.saveEnergy(true);
       Promise.allSettled([this.setStateAsync('info.connection',false,true),this.setStateAsync('info.pushActive',false,true)]).finally(cb);
     });
   }
@@ -321,6 +323,7 @@ class WolfLocal extends utils.Adapter {
       this.log.info(`${this.points.length} Lesepunkte, ${this.batches.length} Telegrammbündel; Pull ${this.interval/1000}s, Push ${this.pushDisabled?'aus':this.pushInterval+'s'}`);
       if (this.priorityEnabled) this.log.info('Prioritätsmodus: maximal ' + this.priority.maxBatchSize + ' Telegramme pro Bündel');
       if(this.config.priorityEnabled===true&&this.scanEnabled)this.log.info('Prioritätsmodus pausiert solange Zusatzparameterprüfung aktiv ist');
+      await this.initEnergy();
       await this.refreshFreshness();this.scheduleFreshness();
       if(!this.stopping)await this.cycle();
     }catch(e){
@@ -375,8 +378,61 @@ class WolfLocal extends utils.Adapter {
     }
   }
   schedule(ms,idle=false){if(!this.stopping)this.timer=setTimeout(()=>idle?this.idle():this.cycle(),ms);}
+  async initEnergy(){
+    // Preserve all existing mapping IDs even if a custom mapping accidentally uses this name.
+    if(this.points.some(p=>p.id==='calculated'||p.id.startsWith('calculated.'))){
+      this.log.warn('Berechnete Werte deaktiviert: Mapping verwendet den Ordner calculated bereits');return;
+    }
+    try{
+      await this.setObjectNotExistsAsync('calculated',{type:'channel',common:{name:'Berechnete Werte'},native:{}});
+      for(const [id,name,type,unit] of Energy.FIELDS){
+        await this.extendObjectAsync('calculated.'+id,{type:'state',common:{name,type,role:id==='Erfassungsbeginn'?'value.time':type==='number'?'value':type==='boolean'?'indicator':'text',read:true,write:false,...(unit?{unit}:{})},native:{}});
+      }
+      const resolve=require('node:path').resolve;
+      if([this.files.mapping,this.files.catalog,this.files.pfx,this.files.progress,this.files.proposal].some(p=>resolve(p)===resolve(this.files.energy)))
+        throw Error('Energiearchiv kollidiert mit einer anderen Datei');
+      const timezone=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const data=Energy.read(this.files.energy,timezone);
+      this.energy=new Energy.Energy({points:this.points,timezone,data});this.energyPublished=new Map();this.energyLastSave=0;
+      this.energySaveStatus=data?'geladen':'neue Aufzeichnung';
+      // Restore saved sums before polling; do not restore power samples across restart.
+      await this.energyTick();
+    }catch(e){
+      this.energy=null;this.log.warn('Berechnete Werte: Energiearchiv nicht geladen; keine Überschreibung.');
+      try{await this.setStateAsync('calculated.COP',null,true);await this.setStateAsync('calculated.Messwerte_Gueltig',false,true);await this.setStateAsync('calculated.Status','Energiearchiv nicht geladen',true);await this.setStateAsync('calculated.Speicherstatus','Fehler: Archiv prüfen; nicht überschrieben',true);}catch{}
+    }
+  }
+  saveEnergy(force=false){
+    if(!this.energy||!this.energy.dirty)return;
+    const now=Date.now();if(!force&&now-this.energyLastSave<60000)return;
+    try{
+      Energy.persist(this.files.energy,this.energy.data);this.energy.dirty=false;this.energyLastSave=now;this.energySaveStatus='gespeichert';
+    }catch{
+      if(this.energySaveStatus!=='Speicherfehler')this.log.warn('Berechnete Werte: Energiespeicher konnte nicht geschrieben werden');
+      this.energySaveStatus='Speicherfehler';this.energyLastSave=now;
+    }
+  }
+  async energyTick(){
+    if(!this.energy||this.stopping)return;
+    this.energyPending=true;
+    if(this.energyFlush)return this.energyFlush;
+    this.energyFlush=(async()=>{
+      while(this.energyPending&&!this.stopping){
+        this.energyPending=false;
+        const snapshot=this.energy.snapshot();this.saveEnergy();
+        snapshot.Speicherstatus=this.energySaveStatus;
+        for(const [id,value] of Object.entries(snapshot)){
+          if(this.stopping)return;
+          if(this.energyPublished.has(id)&&Object.is(this.energyPublished.get(id),value))continue;
+          await this.setStateAsync('calculated.'+id,value,true);this.energyPublished.set(id,value);
+        }
+      }
+    })().catch(()=>this.log.warn('Berechnete Werte: Status konnte nicht aktualisiert werden')).finally(()=>{this.energyFlush=null;});
+    return this.energyFlush;
+  }
   async publish(values){
     for(const [id,v] of values){if(this.stopping)return;if(v!==undefined&&v!==null){await this.setStateAsync(id,v,true);this.freshness?.received(id);}}
+    if(this.energy&&!this.stopping&&this.client&&!this.client.closed&&this.energy.observe(values))await this.energyTick();
   }
   async publishRead(values){
     const client=this.client;
@@ -389,7 +445,7 @@ class WolfLocal extends utils.Adapter {
   scheduleFreshness(){
     if(this.stopping)return;
     this.freshnessTimer=setTimeout(async()=>{
-      try{await this.refreshFreshness();}catch(e){this.log.warn('Messwertalter: '+this.safeError(e));}
+      try{await this.refreshFreshness();await this.energyTick();}catch(e){this.log.warn('Messwertalter: '+this.safeError(e));}
       finally{this.scheduleFreshness();}
     },15000);
     this.freshnessTimer.unref?.();
@@ -455,6 +511,7 @@ class WolfLocal extends utils.Adapter {
   }
   async resetConnection(){
     const c=this.client;this.client=null;c?.close();
+    this.energy?.resetSamples();await this.energyTick();
     this.pushQueue.clear();
     await this.updateAddressRoutes([],this.config.discoverDevices===false?'disabled':'disconnected');
     await this.info('connection',false);await this.info('pushActive',false);await this.info('pushBundles',0);
@@ -467,6 +524,7 @@ class WolfLocal extends utils.Adapter {
     this.log.info('Verbindungsversuch '+this.attemptCount+' zum ISM7i');
     const c=new Client({...this.config,pfxPath:this.files.pfx},()=>{
       if(!this.stopping&&this.client===c){
+        this.energy?.resetSamples();this.energyTick().catch(()=>{});
         this.pushQueue.clear();
         this.info('connection',false).catch(()=>{});
         this.info('pushActive',false).catch(()=>{});

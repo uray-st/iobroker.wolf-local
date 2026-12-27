@@ -7,9 +7,10 @@ const path=require('node:path');
 const EventEmitter=require('node:events');
 const M=require('../lib/mapping');
 const P=require('../lib/protocol');
-function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,writeTest=false,find,namespace='wolf-local.0',overrides={}}={}){
+function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFailure,observeServer,writeTest=false,find,namespace='wolf-local.0',energyLib,energyPoints=[],overrides={}}={}){
   const config={host:'192.0.2.10',port:9092,password:'test',fingerprint:'A'.repeat(64),interval:60,pushInterval:15,useMapping:true,...overrides};
   const points=[{id:'CHA_0x8.power',bus:'0x8',kind:'number',telegrams:[1],unit:'kW'},{id:'CHA_0x8.missing',bus:'0x8',kind:'number',telegrams:[2]}];
+  points.push(...energyPoints);
   const W=require('../lib/write-control');
   if(writeTest)points.push(...W.CATALOG.filter(d=>!d.operating).map(d=>({id:d.command===W.COMMAND?W.READ_ID:d.c.group+'.'+d.command.split('.')[1],parameterId:d.parameterId,bus:d.c.bus,kind:'number',telegrams:[d.number],signed:true,scale:0.1})));
   const clients=[];
@@ -43,7 +44,7 @@ function setup({refusePush=false,failDiscovery=false,noMapping=false,connectFail
   }
   const module={exports:{}};
   const certificates={...require('../lib/certificates'),observeServer};
-  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/address-map':require('../lib/address-map'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority'),'./lib/setup':require('../lib/setup'),'./lib/support':require('../lib/support'),'./tools/find-ism7':find||require('../tools/find-ism7'),'node:path':require('node:path') }[id]);
+  const r=id=>({ 'node:fs':{readFileSync:()=>{if(noMapping)throw Object.assign(Error('Missing mapping'),{code:'ENOENT'});return JSON.stringify({points});}},'@iobroker/adapter-core':{Adapter},'./lib/client':Client,'./lib/certificates':certificates,'./lib/protocol':P,'./lib/mapping':M,'./lib/write-control':require('../lib/write-control'),'./lib/address-map':require('../lib/address-map'),'./lib/scan':require('../lib/scan'),'./lib/priority':require('../lib/priority'),'./lib/setup':require('../lib/setup'),'./lib/support':require('../lib/support'),'./lib/energy':energyLib||{...require('../lib/energy'),read:()=>null,persist:()=>{}},'./tools/find-ism7':find||require('../tools/find-ism7'),'node:path':require('node:path') }[id]);
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../main.js'),'utf8'),{module,require:r,Date,JSON,Number,Map,Set,Array,Promise,Error,AbortController,setTimeout,clearTimeout});
   const a=module.exports();a.scheduleFreshness=()=>{};a.schedule=(ms)=>{a.scheduled=ms;};return {a,clients};
 }
@@ -393,4 +394,27 @@ test('first-start uploaded mapping works without any local file or unknown data 
  await a.ready();assert.equal(a.files.dir,'/opt/iobroker/iobroker-data/wolf-local.2');
  assert.equal(a.states.get('info.validPoints'),1);
  assert.equal(a.states.get('CHA_0x8.power'),2);
+});
+
+test('calculated folder uses live publish events, saves archive and reloads energy across restart',async()=>{
+ const E=require('../lib/energy'),ids=E.IDS;
+ const entry=(id,unit)=>({id,bus:'0x8',kind:'number',telegrams:[42],unit});
+ const energyPoints=[entry(ids.wPower,'kW'),entry(ids.sPower,'kW'),entry(ids.wCounter,'kWh'),entry(ids.sCounter,'kWh')];
+ let clock=Date.parse("2026-06-30T12:00:00Z"),saved;
+ const energyLib={...E,Energy:class extends E.Energy{
+   observe(values){return super.observe(values,clock);}
+   snapshot(){return super.snapshot(clock);}
+ },read:()=>saved?JSON.parse(saved):null,persist:(file,data)=>{
+   assert.match(file,/wolf-local\/energy-accounting\.json$/);saved=JSON.stringify(data);
+ }};
+ const {a}=setup({energyPoints,energyLib});await a.ready();
+ assert.equal(a.objects.get('calculated').common.name,'Berechnete Werte');
+ assert.equal(a.objects.get('calculated.COP').common.write,false);
+ await a.publish([[ids.wPower,6],[ids.sPower,2],[ids.wCounter,0],[ids.sCounter,null]]);
+ assert.equal(a.states.get('calculated.COP'),3);
+ clock+=120000;await a.publish([[ids.wPower,6],[ids.sPower,2],[ids.wCounter,0],[ids.sCounter,0]]);
+ assert.equal(a.states.get('calculated.AZ_Heute'),3);assert.equal(a.states.get('calculated.JAZ_Gesamt'),3);
+ a.saveEnergy(true);assert.ok(saved);
+ const other=setup({energyPoints,energyLib}).a;await other.ready();
+ assert.equal(other.states.get('calculated.JAZ_Gesamt'),3);assert.equal(other.states.get('calculated.COP'),null);
 });

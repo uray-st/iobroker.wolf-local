@@ -61,7 +61,7 @@ test('private network scanner stops scheduling probes after abort',async()=>{
 });
 test('beta package and metadata versions match and no alpha setting is exposed',()=>{
  const pkg=require('../package.json'),io=require('../io-package.json'),admin=require('../admin/jsonConfig.json');
- assert.equal(pkg.version,'0.2.0-beta.2');assert.equal(io.common.version,pkg.version);if(require('node:fs').existsSync(require('node:path').join(__dirname,'../package-lock.json'))){const lock=require('../package-lock.json');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);}
+ assert.equal(pkg.version,'0.2.0-beta.3');assert.equal(io.common.version,pkg.version);if(require('node:fs').existsSync(require('node:path').join(__dirname,'../package-lock.json'))){const lock=require('../package-lock.json');assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);}
  assert.equal(io.native.enableConfirmedWrites,false);assert.equal(io.native.enableExperimentalWrites,false);
  assert.equal(Object.hasOwn(io.native,'enableWriteAll'),false);
  assert.equal(admin.items._parameters.items._reviewMapping.useNative,true);

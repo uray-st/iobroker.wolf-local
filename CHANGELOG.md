@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0-beta.3 – beta candidate
+- Add read-only calculated COP and energy/AZ/JAZ states for the known CHA mapping, with calendar day/week/month, seven complete days, heating season from July 1 and lifetime totals.
+- Prefer verified advancing daily hardware energy counters independently; fallback to integration of fresh thermal/electric power, with no double counting or gap extrapolation.
+- Atomic per-instance energy archive (normal unload and minute checkpoints), source and data coverage indicators, non-destructive season rollover. No change to write access.
+
 ## 0.2.0-beta.2 – beta candidate
 - Always expose the network search, including existing pinned installations. Auto-detect the private /24 on the ioBroker host or accept an explicit unsaved private /24.
 - Show discovered TCP candidates in an editable Admin IP dropdown; refresh only after explicit scan. Keep the saved server pin and host unchanged until the user selects and saves.

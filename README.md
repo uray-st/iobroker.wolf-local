@@ -1,4 +1,4 @@
-# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.2
+# Wolf ISM7i Local – ioBroker.wolf-local 0.2.0-beta.3
 
 Local, read-only by default WOLF ISM7i integration for ioBroker. This is a
 **beta candidate**, not a stable release. The reference installation is a
@@ -38,7 +38,7 @@ instance configuration, certificate, mapping and scan files. Stop the instance.
 On the ioBroker host, from the folder containing the package:
 
 ```bash
-iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.2.tgz"
+iobroker url "$PWD/iobroker.wolf-local-0.2.0-beta.3.tgz"
 ```
 
 From source, run `npm ci --ignore-scripts`, `npm test` and
@@ -121,6 +121,45 @@ writes require fresh inventory, exact target mapping, valid live conditions,
 one current command and readback. No automatic retry of an uncertain write.
 Heating-curve limits remain installation-specific; do not treat XML ranges as
 safe recommendations. Further installer and protection parameters remain locked.
+
+## Calculated energy and COP
+
+The read-only `calculated` channel (Berechnete Werte) is created automatically
+for each instance. For the verified CHA mapping it uses the two existing power
+states `CHA_0x8.Aktuelle_Sekundaerleistung` and
+`CHA_0x8.Leistungsaufnahme_(WP___EHZ)` (kW). COP is thermal/electrical power
+for valid fresh samples; low electric power (<0.3 kW) or non-positive heat has
+no heating COP. Energy integration uses elapsed time between valid updates
+(up to three minutes); negative thermal power during defrost counts as net
+heat. Missing/stale data, restart and disconnection gaps are not extrapolated.
+
+When the exact CHA daily hardware registers
+`Erzeugte_Waermemenge_aktueller_Tag` and `Verbrauch_aktueller_Tag` provide
+positive advancing kWh data, they anchor the corresponding day total; only
+the calculated tail after the last advance is added. Null or persistently
+zero counters do not suppress the calculation. An unexpected counter decrease
+disables re-anchoring for that day; the next day must show a reset. The
+source states describe each current day. No unverified monthly/total hardware
+register is guessed. Missing inputs show null rather than a fabricated AZ.
+
+The channel contains daily, yesterday, previous day, calendar week (Monday),
+last seven completed days, month, heating season (July 1 through June 30),
+and lifetime-since-recording totals. Each period includes electrical and
+thermal kWh and the ratio of summed heat to summed electricity, not averaged
+instantaneous COP. Dates follow the ioBroker host's time zone, shown under
+`calculated.Zeitzone`. Missing calendar days are not filled. Certified
+meter accuracy is not claimed.
+
+Energy archive: `energy-accounting.json` in the instance-specific data
+directory. Atomic checkpoints at most once per minute and on orderly
+adapter unload; abrupt power loss may lose the last minute of estimated
+energy. The exact known hardware daily counters can later reconcile today's
+total. Up to 400 daily buckets are retained; older values become part of the
+lifetime total. July 1 is a non-destructive calendar boundary. Protect the file
+with normal backups; a corrupt file is not silently replaced or reset.
+Do not expect historic totals from before this adapter version, except a
+positive hardware counter may provide energy already recorded today.
+Existing JavaScript script history is not automatically imported.
 
 ## Support and verification
 
